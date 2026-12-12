@@ -9,7 +9,7 @@ object MusivaConfig {
     const val DOWNLOAD_PAGE_URL = "$WEBSITE_URL/#download"
 
     // GitHub Auto-Update ke liye (apna GitHub Username aur Repo naam dalen)
-    const val GITHUB_OWNER = "YOUR_GITHUB_USERNAME"
+    const val GITHUB_OWNER = "rshivamis267-sketch"
     const val GITHUB_REPO = "Musiva"
     const val LATEST_RELEASE_API =
         "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
