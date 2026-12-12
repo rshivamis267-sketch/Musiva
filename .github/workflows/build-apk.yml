@@ -26,8 +26,11 @@ jobs:
 
       - name: Rename Spotube to Musiva in UI texts
         run: |
-          find composeApp/src/commonMain/composeResources -name "strings.xml" -exec sed -i 's/Spotube/Musiva/g' {} +
-
+          if [ -f "musiva_icon.png" ]; then
+            find composeApp/src/androidMain/res -name "ic_launcher*.png" -exec cp musiva_icon.png {} \;
+            cp musiva_icon.png composeApp/src/androidMain/ic_launcher-playstore.png
+            cp musiva_icon.png composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
+          fi
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
