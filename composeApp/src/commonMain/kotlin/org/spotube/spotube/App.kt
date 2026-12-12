@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -42,11 +43,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -102,8 +105,10 @@ import kotlin.time.Clock
 import org.koin.compose.koinInject
 import org.koin.compose.navigation3.koinEntryProvider
 import org.koin.core.annotation.KoinExperimentalAPI
+import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.StringResource
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.cookie_regular
 import spotube.composeapp.generated.resources.jam_screen_title
 import spotube.composeapp.generated.resources.library_tab_albums
 import spotube.composeapp.generated.resources.library_tab_artists
@@ -185,9 +190,7 @@ fun App(
 ) {
     val settingsRepository: SettingsRepository = koinInject<SettingsRepository>()
     val userSettings by settingsRepository.userSettings.collectAsStateWithLifecycle(initialValue = UserSettings())
-    // The theme is compiled once per selection by ThemeRuntime; composition only reads the result.
     val precompiledTheme by koinInject<org.spotube.spotube.core.ui.theming.engine.ThemeRuntime>().precompiled.collectAsStateWithLifecycle()
-    // Live player facts are only observed (and the theme only re-evaluated) when the theme actually reads them.
     val themeContext = if (precompiledTheme.needsLiveContext) {
         koinInject<org.spotube.spotube.core.ui.theming.engine.ThemeContextService>().context.collectAsStateWithLifecycle().value
     } else {
@@ -340,6 +343,7 @@ fun MusivaSecurityAndWatermarkWrapper(
     var pinInput by remember { mutableStateOf("") }
     var showError by remember { mutableStateOf(false) }
     val defaultPin = "9211"
+    val handwritingFont = FontFamily(Font(Res.font.cookie_regular))
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (!isUnlocked) {
@@ -429,23 +433,28 @@ fun MusivaSecurityAndWatermarkWrapper(
             content()
         }
 
-        // Permanent Watermark Overlay
+        // Top-Center Stylish Red Handwriting Watermark
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            contentAlignment = Alignment.BottomEnd
+                .statusBarsPadding()
+                .padding(top = 10.dp),
+            contentAlignment = Alignment.TopCenter
         ) {
             BasicText(
                 text = "Shiva9211",
                 style = TextStyle(
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                modifier = Modifier
-                    .alpha(0.35f)
-                    .padding(bottom = 64.dp)
+                    color = Color(0xFFFF1744),
+                    fontSize = 26.sp,
+                    fontFamily = handwritingFont,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp,
+                    shadow = Shadow(
+                        color = Color(0xFFFF1744).copy(alpha = 0.75f),
+                        offset = Offset(0f, 2f),
+                        blurRadius = 10f
+                    )
+                )
             )
         }
     }
