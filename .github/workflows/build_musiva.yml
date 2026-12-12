@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 1
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +31,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Rust with Android targets
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
@@ -45,7 +48,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Musiva Stable APK
-        run: ./gradlew :composeApp:assembleStableDebug --no-daemon --max-workers=1
+        run: ./gradlew :composeApp:assembleStableDebug --no-daemon --no-configuration-cache --max-workers=1
 
       - name: Upload Musiva APK
         uses: actions/upload-artifact@v4
