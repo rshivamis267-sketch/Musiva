@@ -4,18 +4,19 @@ REPLACEMENTS = {
     "How to login Spotube": "How to login Musiva",
     "by Spotube team": "by Musiva",
     "Spotube": "Musiva",
-    "oss.krtirtho.spotube": "com.musiva.music",
     "https://spotube.krtirtho.dev": "https://musiva-app.netlify.app",
     "https://opencollective.com/spotube": "https://musiva-app.netlify.app/#support",
-    "https://github.com/KRTirtho/spotube": "https://github.com/YOUR_GITHUB_USERNAME/Musiva",
 }
 
-TARGET_EXT = (".dart", ".xml", ".gradle", ".kts", ".arb", ".json", ".yaml")
-IGNORE_DIRS = {".git", "build", ".dart_tool"}
+# Sirf UI text, strings, aur theme files update hongi (Kotlin code safe rahega)
+TARGET_EXT = (".xml", ".json", ".properties", ".toml")
+IGNORE_DIRS = {".git", "build", ".gradle"}
 
 for root, dirs, files in os.walk("."):
     dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
     for file in files:
+        if file == "AndroidManifest.xml":
+            continue
         if file.endswith(TARGET_EXT):
             path = os.path.join(root, file)
             try:
@@ -30,4 +31,4 @@ for root, dirs, files in os.walk("."):
             except Exception:
                 pass
 
-print("Rebranding to Musiva complete!")
+print("Safe Musiva rebranding complete!")
