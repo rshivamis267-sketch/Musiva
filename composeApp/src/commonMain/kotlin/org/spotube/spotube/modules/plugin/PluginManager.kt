@@ -51,6 +51,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.first
+import org.jetbrains.compose.resources.ExperimentalResourceApi
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -841,6 +843,46 @@ class PluginManager(
                 PluginCapability.WEBVIEW in pluginEntry.capabilities ->
                 getString(Res.string.plugin_error_api_webview_outdated, pluginEntry.name, pluginEntry.apiVersion)
             else -> null
+            @OptIn(ExperimentalResourceApi::class)
+    private suspend fun installBundledDefaultPlugins() {
+        try {
+            val currentData = state.filterIsInstance<PluginManagerStates.Data>().first()
+            val alreadyInstalled = currentData.plugins.any {
+                !it.isBuiltIn && (it.id.contains("jiosaavn", ignoreCase = true) ||
+                    it.name.equals("JioSaavn", ignoreCase = true))
+            }
+            if (alreadyInstalled) return
+
+            val bytes = Res.readBytes("files/jiosaavn.smplug")
+            addPluginFromByteArray(bytes = bytes, allowReplacingInstalled = true)
+
+            val updatedData = state
+                .filterIsInstance<PluginManagerStates.Data>()
+                .first { data ->
+                    data.plugins.any {
+                        !it.isBuiltIn && (it.id.contains("jiosaavn", ignoreCase = true) ||
+                            it.name.equals("JioSaavn", ignoreCase = true))
+                    }
+                }
+            val jiosaavnPlugin = updatedData.plugins.first {
+                !it.isBuiltIn && (it.id.contains("jiosaavn", ignoreCase = true) ||
+                    it.name.equals("JioSaavn", ignoreCase = true))
+            }
+
+            for (ability in jiosaavnPlugin.abilities) {
+                setSelectedPlugin(ability, jiosaavnPlugin)
+            }
+            logger.d { "Auto-installed and selected bundled JioSaavn plugin: ${jiosaavnPlugin.id}" }
+        } catch (e: Exception) {
+            logger.e(e) { "Failed to auto-install bundled JioSaavn plugin" }
+        }
+    }
+
+    init {
+        scope.launch {
+            installBundledDefaultPlugins()
+        }
+    }
         }
     }
 }
