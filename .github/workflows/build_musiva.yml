@@ -17,6 +17,17 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Set up Rust with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Configure Android NDK
+        run: |
+          if [ -n "$ANDROID_NDK_LATEST_HOME" ]; then
+            echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
+          fi
+
       - name: Safe Rebrand to Musiva
         run: python3 scripts/rebrand_musiva.py
 
@@ -24,10 +35,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Musiva APK
-        run: ./gradlew :composeApp:assembleDebug --no-daemon
+        run: ./gradlew :composeApp:assembleNightlyDebug --no-daemon --max-workers=1
 
       - name: Upload Musiva APK
         uses: actions/upload-artifact@v4
         with:
           name: Musiva-APK
-          path: composeApp/build/outputs/apk/debug/*.apk
+          path: composeApp/build/outputs/apk/**/debug/*.apk
