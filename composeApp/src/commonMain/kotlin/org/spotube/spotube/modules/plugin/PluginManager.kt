@@ -52,7 +52,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.first
-import org.jetbrains.compose.resources.ExperimentalResourceApi
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -843,7 +842,9 @@ class PluginManager(
                 PluginCapability.WEBVIEW in pluginEntry.capabilities ->
                 getString(Res.string.plugin_error_api_webview_outdated, pluginEntry.name, pluginEntry.apiVersion)
             else -> null
-            @OptIn(ExperimentalResourceApi::class)
+        }
+    }
+
     private suspend fun installBundledDefaultPlugins() {
         try {
             val currentData = state.filterIsInstance<PluginManagerStates.Data>().first()
@@ -881,8 +882,6 @@ class PluginManager(
     init {
         scope.launch {
             installBundledDefaultPlugins()
-        }
-    }
         }
     }
 }
