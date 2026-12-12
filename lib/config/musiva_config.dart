@@ -14,7 +14,7 @@ class MusivaConfig {
       "https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest";
 
   // Support Page (Point 3) के लिए अपनी UPI ID और नाम डालें
-  static const String upiId = "yourupi@oksbi";
+  static const String upiId = "rshivamis267-2@oksbi";
   static const String payeeName = "Shiva Mishra";
   static const String qrAssetPath = "assets/images/musiva_qr.png";
 }
