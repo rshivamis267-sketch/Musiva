@@ -14,12 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check Manifests and Bundle JioSaavn
+      - name: Sync Manifests and Bundle JioSaavn
         run: |
-          find composeApp/src -name "AndroidManifest.xml" -exec echo "=== {} ===" \; -exec cat {} \;
+          mkdir -p composeApp/src/main
+          cp -f composeApp/src/androidMain/AndroidManifest.xml composeApp/src/main/AndroidManifest.xml
+          find composeApp/src -name "AndroidManifest.xml"
           if [ -f "jiosaavn.smplug" ]; then
             mkdir -p composeApp/src/commonMain/composeResources/files
-            cp jiosaavn.smplug composeApp/src/commonMain/composeResources/files/jiosaavn.smplug
+            cp -f jiosaavn.smplug composeApp/src/commonMain/composeResources/files/jiosaavn.smplug
             echo "Bundled jiosaavn.smplug successfully!"
           fi
 
@@ -52,7 +54,9 @@ jobs:
       - name: Verify Launchable Activity in APK
         run: |
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n 1)
-          "$AAPT2" dump badging composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk | grep -E "package:|application-label:|launchable-activity:"
+          BADGING=$("$AAPT2" dump badging composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk)
+          echo "$BADGING" | grep -E "package:|application-label:|launchable-activity:"
+          echo "$BADGING" | grep -q "launchable-activity:" || { echo "ERROR: launchable-activity MISSING in APK!"; exit 1; }
 
       - name: Upload Musiva APK
         uses: actions/upload-artifact@v4
