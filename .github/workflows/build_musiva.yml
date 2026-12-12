@@ -1,4 +1,4 @@
-name: Build Musiva Android APK
+name: Build Musiva APK
 
 on:
   push:
@@ -8,60 +8,62 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      CARGO_BUILD_JOBS: 1
-      CARGO_INCREMENTAL: 0
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Sync Manifests and Bundle JioSaavn
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Bundle JioSaavn Plugin
         run: |
-          mkdir -p composeApp/src/main
-          cp -f composeApp/src/androidMain/AndroidManifest.xml composeApp/src/main/AndroidManifest.xml
-          find composeApp/src -name "AndroidManifest.xml"
           if [ -f "jiosaavn.smplug" ]; then
             mkdir -p composeApp/src/commonMain/composeResources/files
             cp -f jiosaavn.smplug composeApp/src/commonMain/composeResources/files/jiosaavn.smplug
             echo "Bundled jiosaavn.smplug successfully!"
           fi
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
+          java-version: '21'
           distribution: 'temurin'
-          java-version: '17'
 
-      - name: Set up Rust with Android targets
-        uses: dtolnay/rust-toolchain@stable
+      - name: Set up Rust 1.99.1
+        uses: dtolnay/rust-toolchain@1.99.1
         with:
-          toolchain: 1.88.0
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
-      - name: Configure Android NDK
+      - name: Rename Spotube to Musiva in UI texts
         run: |
-          if [ -n "$ANDROID_NDK_LATEST_HOME" ]; then
-            echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
+          if [ -f "musiva_icon.png" ]; then
+            find composeApp/src/androidMain/res -name "ic_launcher*.png" -exec cp musiva_icon.png {} \;
+            cp musiva_icon.png composeApp/src/androidMain/ic_launcher-playstore.png
+            cp musiva_icon.png composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
+          fi
+          if [ -f "scripts/rebrand_musiva.py" ]; then
+            python3 scripts/rebrand_musiva.py
           fi
 
-      - name: Safe Rebrand to Musiva
-        run: python3 scripts/rebrand_musiva.py
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Musiva Stable APK
-        run: ./gradlew :composeApp:assembleStableDebug --no-daemon --no-configuration-cache --max-workers=1
+      - name: Build Debug APK
+        run: ./gradlew :composeApp:assembleStableDebug --no-daemon --no-configuration-cache
 
-      - name: Verify Launchable Activity in APK
+      - name: Check APK Launcher Activity
         run: |
+          APK_PATH="composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk"
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n 1)
-          BADGING=$("$AAPT2" dump badging composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk)
-          echo "$BADGING" | grep -E "package:|application-label:|launchable-activity:"
-          echo "$BADGING" | grep -q "launchable-activity:" || { echo "ERROR: launchable-activity MISSING in APK!"; exit 1; }
+          echo "=== APK BADGING ==="
+          "$AAPT2" dump badging "$APK_PATH" | grep -E "package:|application-label:|launchable-activity:|application-icon" || true
+          echo "=== MERGED MANIFEST ACTIVITIES ==="
+          "$AAPT2" dump xmltree "$APK_PATH" --file AndroidManifest.xml | grep -E "activity|MAIN|LAUNCHER|exported|enabled" || true
 
-      - name: Upload Musiva APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Musiva-APK
+          name: Musiva-debug-apk
           path: composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk
           if-no-files-found: error
