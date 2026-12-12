@@ -1,27 +1,35 @@
 /*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+- This program is free software: you can redistribute it and/or modify
+- it under the terms of the GNU Affero General Public License as published by
+- the Free Software Foundation, either version 3 of the License, or
+- (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
+- This program is distributed in the hope that it will be useful,
+- but WITHOUT ANY WARRANTY; without even the implied warranty of
+- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+- You should have received a copy of the GNU Affero General Public License
+- along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -29,8 +37,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.NavDisplay
 import org.spotube.spotube.core.DebugConfig
@@ -186,17 +202,10 @@ fun App(
     var showSupportDialog by remember { mutableStateOf(false) }
     var supportDialogIsReminder by remember { mutableStateOf(false) }
 
-    // Nudge the user to support the project at most once every seven days, unless they opted
-    // out in Settings. The first eligible launch after onboarding only records the baseline, so
-    // the prompt never appears right after the onboarding donation page.
     LaunchedEffect(showOnboarding) {
         if (showOnboarding) return@LaunchedEffect
-        // Read the persisted value rather than the collected state, whose initial value is the
-        // default (0) until DataStore has emitted once.
         val current = settingsRepository.getCurrentSettings()
         val now = Clock.System.now().toEpochMilliseconds()
-        // Development override: show the reminder on every launch, regardless of timing or the
-        // "Support reminders" toggle.
         if (DebugConfig.FORCE_SUPPORT_REMINDER) {
             supportDialogIsReminder = true
             showSupportDialog = true
@@ -217,8 +226,6 @@ fun App(
         }
     }
 
-    // The app always renders the shell + NavDisplay; onboarding is just the start destination.
-    // When it is completed the destination flips to Home and the navigation state is rebuilt.
     val startRoute = if (showOnboarding) Routes.Welcome else Routes.Home
 
     val navigationState = rememberNavigationState(
@@ -228,92 +235,170 @@ fun App(
         Navigator(navigationState)
     }
 
-    // Below the navigation state, so switching languages keeps the current screen.
     AppLocaleProvider(userSettings.language) {
         SpotubeTheme(settings = userSettings, precompiled = precompiledTheme, liveContext = themeContext) {
-            CompositionLocalProvider(
-                LocalSupportPrompt provides {
-                    supportDialogIsReminder = false
-                    showSupportDialog = true
-                },
-                LocalPluginTutorialController provides pluginTutorialController,
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val currentRoute =
-                        navigationState.backStacks[navigationState.topLevelRoute]?.last()
-                    LaunchedEffect(currentRoute) {
-                        pluginTutorialController.onRouteChanged(currentRoute as? Routes)
-                    }
+            MusivaSecurityAndWatermarkWrapper {
+                CompositionLocalProvider(
+                    LocalSupportPrompt provides {
+                        supportDialogIsReminder = false
+                        showSupportDialog = true
+                    },
+                    LocalPluginTutorialController provides pluginTutorialController,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        val currentRoute =
+                            navigationState.backStacks[navigationState.topLevelRoute]?.last()
+                        LaunchedEffect(currentRoute) {
+                            pluginTutorialController.onRouteChanged(currentRoute as? Routes)
+                        }
 
-                    Box(Modifier.fillMaxSize()) {
-                        AppShell(navigator, navigationState) {
-                            SharedTransitionLayout {
-                                CompositionLocalProvider(
-                                    LocalSharedTransitionScope provides this@SharedTransitionLayout
-                                ) {
-                                    Column {
-                                        NavDisplay(
-                                            modifier = Modifier.fillMaxSize(),
-                                            onBack = navigator::pop,
-                                            entries = navigationState.toEntries(koinEntryProvider()),
-                                            transitionSpec = navPushTransitionSpec,
-                                            popTransitionSpec = navPopTransitionSpec,
-                                            predictivePopTransitionSpec = navPredictivePopTransitionSpec
-                                        )
+                        Box(Modifier.fillMaxSize()) {
+                            AppShell(navigator, navigationState) {
+                                SharedTransitionLayout {
+                                    CompositionLocalProvider(
+                                        LocalSharedTransitionScope provides this@SharedTransitionLayout
+                                    ) {
+                                        Column {
+                                            NavDisplay(
+                                                modifier = Modifier.fillMaxSize(),
+                                                onBack = navigator::pop,
+                                                entries = navigationState.toEntries(koinEntryProvider()),
+                                                transitionSpec = navPushTransitionSpec,
+                                                popTransitionSpec = navPopTransitionSpec,
+                                                predictivePopTransitionSpec = navPredictivePopTransitionSpec
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        when (currentRoute) {
-                            Routes.WebView -> WebViewScreen(koinInject())
-                            else -> {}
+                            when (currentRoute) {
+                                Routes.WebView -> WebViewScreen(koinInject())
+                                else -> {}
+                            }
                         }
                     }
+                    content()
+                    PluginTutorialOverlay(pluginTutorialController)
+                    availableAppUpdate?.let { update ->
+                        AppUpdateDialog(
+                            update = update,
+                            onDismiss = appUpdateService::dismissUpdate,
+                            onIgnore = appUpdateService::ignoreUpdate,
+                            onUpdate = {
+                                runCatching { openUrlInBrowser("https://spotube.org/downloads/") }
+                                appUpdateService.dismissUpdate()
+                            })
+                    }
+                    availablePluginUpdate?.let { update ->
+                        PluginUpdateDialog(
+                            update = update,
+                            onDismiss = pluginUpdateService::dismissUpdate,
+                            onIgnore = pluginUpdateService::ignoreUpdate,
+                            onUpdate = pluginUpdateService::installUpdate)
+                    }
+                    availableThemeUpdate?.let { update ->
+                        ThemeUpdateDialog(
+                            update = update,
+                            onDismiss = themeUpdateService::dismissPrompt,
+                            onIgnore = themeUpdateService::ignorePrompt,
+                            onUpdate = themeUpdateService::installPrompt)
+                    }
+                    pluginPermissionReview?.let { review ->
+                        PluginPermissionDialog(
+                            pluginInfo = review.pending.entry,
+                            title = review.pending.title,
+                            message = review.errorMessage ?: review.pending.message,
+                            confirmLabel = review.pending.confirmLabel?.takeIf { review.canConfirm },
+                            existingPlugin = review.pending.existingEntry,
+                            permissions = review.pending.permissions,
+                            logoPath = review.logoPath,
+                            onConfirm = if (review.canConfirm) pluginUpdateService::confirmPermissionReview else null,
+                            isConfirming = review.isInstalling,
+                            onDismiss = pluginUpdateService::dismissPermissionReview)
+                    }
+                    SupportDialog(
+                        visible = showSupportDialog,
+                        onDismissRequest = { showSupportDialog = false },
+                        isReminder = supportDialogIsReminder)
                 }
-                content()
-                PluginTutorialOverlay(pluginTutorialController)
-                availableAppUpdate?.let { update ->
-                    AppUpdateDialog(
-                        update = update,
-                        onDismiss = appUpdateService::dismissUpdate,
-                        onIgnore = appUpdateService::ignoreUpdate,
-                        onUpdate = {
-                            runCatching { openUrlInBrowser("https://spotube.org/downloads/") }
-                            appUpdateService.dismissUpdate()
-                        })
-                }
-                availablePluginUpdate?.let { update ->
-                    PluginUpdateDialog(
-                        update = update,
-                        onDismiss = pluginUpdateService::dismissUpdate,
-                        onIgnore = pluginUpdateService::ignoreUpdate,
-                        onUpdate = pluginUpdateService::installUpdate)
-                }
-                availableThemeUpdate?.let { update ->
-                    ThemeUpdateDialog(
-                        update = update,
-                        onDismiss = themeUpdateService::dismissPrompt,
-                        onIgnore = themeUpdateService::ignorePrompt,
-                        onUpdate = themeUpdateService::installPrompt)
-                }
-                pluginPermissionReview?.let { review ->
-                    PluginPermissionDialog(
-                        pluginInfo = review.pending.entry,
-                        title = review.pending.title,
-                        message = review.errorMessage ?: review.pending.message,
-                        confirmLabel = review.pending.confirmLabel?.takeIf { review.canConfirm },
-                        existingPlugin = review.pending.existingEntry,
-                        permissions = review.pending.permissions,
-                        logoPath = review.logoPath,
-                        onConfirm = if (review.canConfirm) pluginUpdateService::confirmPermissionReview else null,
-                        isConfirming = review.isInstalling,
-                        onDismiss = pluginUpdateService::dismissPermissionReview)
-                }
-                SupportDialog(
-                    visible = showSupportDialog,
-                    onDismissRequest = { showSupportDialog = false },
-                    isReminder = supportDialogIsReminder)
             }
+        }
+    }
+}
+
+@Composable
+fun MusivaSecurityAndWatermarkWrapper(
+    content: @Composable () -> Unit
+) {
+    var isUnlocked by remember { mutableStateOf(false) }
+    var pinInput by remember { mutableStateOf("") }
+    var showError by remember { mutableStateOf(false) }
+    val defaultPin = "9211"
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!isUnlocked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Musiva",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { value ->
+                        if (value.length <= 4 && value.all { it.isDigit() }) {
+                            pinInput = value
+                            showError = false
+                            if (value == defaultPin) {
+                                isUnlocked = true
+                            } else if (value.length == 4) {
+                                showError = true
+                            }
+                        }
+                    },
+                    label = { Text("Enter PIN") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                )
+                if (showError) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Galat PIN! Dobara koshish karein.",
+                        color = Color.Red,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        } else {
+            content()
+        }
+
+        // Permanent Watermark Overlay
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            Text(
+                text = "Shiva9211",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .alpha(0.35f)
+                    .padding(bottom = 64.dp)
+            )
         }
     }
 }
