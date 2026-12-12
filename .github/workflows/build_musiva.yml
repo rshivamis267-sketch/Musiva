@@ -11,6 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Bundle JioSaavn Plugin into App Resources
+        run: |
+          if [ -f "jiosaavn.smplug" ]; then
+            mkdir -p composeApp/src/commonMain/composeResources/files
+            cp jiosaavn.smplug composeApp/src/commonMain/composeResources/files/jiosaavn.smplug
+            echo "Bundled jiosaavn.smplug successfully!"
+          else
+            echo "WARNING: jiosaavn.smplug not found in repo root!"
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -34,11 +44,12 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Musiva APK
-        run: ./gradlew :composeApp:assembleNightlyDebug --no-daemon --max-workers=1
+      - name: Build Musiva Stable APK
+        run: ./gradlew :composeApp:assembleStableDebug --no-daemon --max-workers=1
 
       - name: Upload Musiva APK
         uses: actions/upload-artifact@v4
         with:
           name: Musiva-APK
-          path: composeApp/build/outputs/apk/**/debug/*.apk
+          path: composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk
+          if-no-files-found: error
