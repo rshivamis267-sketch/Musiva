@@ -15,6 +15,6 @@ object MusivaConfig {
         "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
 
     // Support Page ke Pay Now button ke liye apni UPI ID aur Naam dalen
-    const val UPI_ID = "yourupi@oksbi"
+    const val UPI_ID = "rshivamis267-2@oksbi"
     const val PAYEE_NAME = "Shiva Mishra"
 }
