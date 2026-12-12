@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -54,22 +55,18 @@ class MainActivity : ComponentActivity() {
 
         startService(Intent(this, PlaybackService::class.java))
 
-        // Musiva Audio Engine (Global Output Mix par safe start)
         try {
             audioEngine = MusivaAudioEngine(this, 0).apply { initEngine() }
         } catch (_: Exception) {
         }
 
-        // GitHub Auto-Update Pop-up check
         MusivaHelper.checkForUpdates(this)
-
         intent?.dataString?.let(ExternalUriHandler::onNewUri)
 
         setContent {
             Box(modifier = Modifier.fillMaxSize()) {
                 App()
 
-                // Screen par chhota Musiva Control Hub ("M") button
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -124,9 +121,7 @@ class MainActivity : ComponentActivity() {
             setPadding(48, 32, 48, 32)
         }
 
-        // 4 Smart Presets
-        val presetTitle = TextView(this).apply { text = "Smart Presets (Tap to Apply):" }
-        layout.addView(presetTitle)
+        layout.addView(TextView(this).apply { text = "Smart Presets (Tap to Apply):" })
 
         val presets = listOf(
             "Old Classics / Vocal Clear" to "OLD_CLASSICS",
@@ -135,17 +130,15 @@ class MainActivity : ComponentActivity() {
             "Bluetooth Speaker Mode (Special)" to "BLUETOOTH_SPEAKER"
         )
         for ((label, key) in presets) {
-            val btn = android.widget.Button(this).apply {
+            layout.addView(Button(this).apply {
                 text = label
                 setOnClickListener {
                     audioEngine?.applySmartPreset(key)
                     Toast.makeText(this@MainActivity, "$label Applied!", Toast.LENGTH_SHORT).show()
                 }
-            }
-            layout.addView(btn)
+            })
         }
 
-        // Vocals & Music (Karaoke) Sliders
         var vocalVal = 1.0f
         var musicVal = 1.0f
 
@@ -177,7 +170,6 @@ class MainActivity : ComponentActivity() {
             })
         })
 
-        // Toggles: Night Boost, 3D Spatial, Bit-Perfect
         layout.addView(CheckBox(this).apply {
             text = "🌙 Night / Low Volume Boost"
             isChecked = isNightBoostOn
@@ -187,4 +179,81 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        layout.add
+        layout.addView(CheckBox(this).apply {
+            text = "🌌 3D Spatial Hall Audio (HRTF)"
+            isChecked = isSpatialOn
+            setOnCheckedChangeListener { _, checked ->
+                isSpatialOn = checked
+                audioEngine?.setSpatialAudio(checked, "HALL")
+            }
+        })
+
+        layout.addView(CheckBox(this).apply {
+            text = "⚡ Bit-Perfect 24-bit/192kHz (USB DAC)"
+            isChecked = isBitPerfectOn
+            setOnCheckedChangeListener { _, checked ->
+                isBitPerfectOn = checked
+                audioEngine?.setBitPerfectMode(checked)
+            }
+        })
+
+        scroll.addView(layout)
+        AlertDialog.Builder(this)
+            .setTitle("🎛️ Musiva Pro Audio Engine")
+            .setView(scroll)
+            .setPositiveButton("Done", null)
+            .show()
+    }
+
+    private fun showMoodsDialog() {
+        val moodNames = MusivaSmartEngine.indianMoodCurations.keys.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("🎵 Indian Moods & Hidden Gems")
+            .setItems(moodNames) { _, which ->
+                val selectedMood = moodNames[which]
+                val songs = MusivaSmartEngine.indianMoodCurations[selectedMood].orEmpty()
+                AlertDialog.Builder(this)
+                    .setTitle(selectedMood)
+                    .setItems(songs.toTypedArray()) { _, songIndex ->
+                        val song = songs[songIndex]
+                        Toast.makeText(this, "Search mein '$song' chalayein!", Toast.LENGTH_LONG).show()
+                    }
+                    .setNegativeButton("Back", null)
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun toggleFloatingLyrics() {
+        if (!isFloatingLyricsOn) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Floating Lyrics ke liye Overlay permission ON karein", Toast.LENGTH_LONG).show()
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+                return
+            }
+            startService(Intent(this, FloatingLyricsService::class.java))
+            isFloatingLyricsOn = true
+            Toast.makeText(this, "Floating Mini-Lyrics ON", Toast.LENGTH_SHORT).show()
+        } else {
+            stopService(Intent(this, FloatingLyricsService::class.java))
+            isFloatingLyricsOn = false
+            Toast.makeText(this, "Floating Mini-Lyrics OFF", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.dataString?.let(ExternalUriHandler::onNewUri)
+    }
+
+    override fun onDestroy() {
+        audioEngine?.release()
+        super.onDestroy()
+    }
+}
