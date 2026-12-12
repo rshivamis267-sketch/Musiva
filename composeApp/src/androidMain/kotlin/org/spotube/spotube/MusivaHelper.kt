@@ -19,7 +19,6 @@ import java.net.URL
 
 object MusivaHelper {
 
-    // 1. POINT 3: Support Dialog (Upar QR + Beech mein Hindi/English Message + Neeche Pay Now UPI Button)
     fun showSupportDialog(context: Context) {
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -27,7 +26,6 @@ object MusivaHelper {
             setPadding(48, 48, 48, 36)
         }
 
-        // QR Code Image (composeApp/src/androidMain/res/drawable/musiva_qr.png se load hoga)
         val qrResId = context.resources.getIdentifier("musiva_qr", "drawable", context.packageName)
         if (qrResId != 0) {
             val qrImage = ImageView(context).apply {
@@ -87,10 +85,9 @@ object MusivaHelper {
         }
     }
 
-    // 2. POINT 19: Attractive Viral Song Share + Website Download Link
     fun shareSong(context: Context, title: String, artist: String) {
         val shareText = """
-🎧 *अभी सुन रहा हूँ:* *$title* — _$artist_ 🎶
+🎧 *अभी सुन रहा हूँ:* *$title* — _${artist}_ 🎶
 
 ✨ बिना किसी ऐड के *3D Spatial साउंड* और *Hi-Res ऑडियो* का असली मज़ा — बिल्कुल फ्री! 🔥
 🎙️ Live Vocals/Karaoke + Floating Lyrics के साथ
@@ -107,7 +104,6 @@ object MusivaHelper {
         context.startActivity(Intent.createChooser(sendIntent, "Share via"))
     }
 
-    // 3. POINT 4: GitHub Automatic In-App Update Pop-up
     fun checkForUpdates(activity: Activity) {
         Thread {
             try {
