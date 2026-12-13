@@ -115,4 +115,193 @@ private val tabs = listOf<NavigationItem>(
 val sidebarTabs = tabs + listOf(
     NavigationItem.Group(
         Res.string.library_toolbar_compact_title,
-        items
+        items = listOf(
+            NavigationItem.Tab(
+                Res.string.library_tab_playlists,
+                Iconsax.IconsaxMusicDashboard,
+                Routes.Library,
+                LibraryTab.Playlists
+            ),
+            NavigationItem.Tab(Res.string.library_tab_albums, Iconsax.IconsaxCd, Routes.Library, LibraryTab.Albums),
+            NavigationItem.Tab(Res.string.library_tab_artists, Iconsax.User, Routes.Library, LibraryTab.Artists)
+        )
+    ),
+    NavigationItem.Group(
+        Res.string.nav_group_on_device,
+        items = listOf(
+            NavigationItem.Tab(
+                Res.string.library_tab_local_tracks,
+                Iconsax.IconsaxMusicLibrary,
+                Routes.Library,
+                LibraryTab.LocalTracks
+            ),
+            NavigationItem.Tab(
+                Res.string.library_tab_downloads,
+                Iconsax.IconsaxDirectboxReceive,
+                Routes.Library,
+                LibraryTab.Downloads
+            )
+        )
+    ),
+    NavigationItem.Group(
+        Res.string.nav_group_connect,
+        items = listOf(
+            NavigationItem.Tab(Res.string.nav_devices, Iconsax.IconsaxMirrorScreenRegular, Routes.Devices),
+            NavigationItem.Tab(Res.string.jam_screen_title, Iconsax.IconsaxSoundTwotone, Routes.Jam)
+        )
+    )
+)
+val bottombarTabs = tabs + listOf(
+    NavigationItem.Tab<Any>(Res.string.library_toolbar_compact_title, Iconsax.IconsaxMusicLibrary, Routes.Library),
+    NavigationItem.Tab(Res.string.settings_screen_title, Iconsax.IconsaxSetting2, Routes.Settings)
+)
+
+@OptIn(KoinExperimentalAPI::class)
+@Composable
+fun App(
+    content: @Composable () -> Unit = {}
+) {
+    val settingsRepository: SettingsRepository = koinInject<SettingsRepository>()
+    val userSettings by settingsRepository.userSettings.collectAsStateWithLifecycle(initialValue = UserSettings())
+    val precompiledTheme by koinInject<org.spotube.spotube.core.ui.theming.engine.ThemeRuntime>().precompiled.collectAsStateWithLifecycle()
+    val themeContext = if (precompiledTheme.needsLiveContext) {
+        koinInject<org.spotube.spotube.core.ui.theming.engine.ThemeContextService>().context.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+    val appUpdateService: AppUpdateService = koinInject()
+    val pluginUpdateService: PluginUpdateService = koinInject()
+    val themeUpdateService: ThemeUpdateService = koinInject()
+    val availableThemeUpdate by themeUpdateService.prompt.collectAsStateWithLifecycle()
+    val availableAppUpdate by appUpdateService.availableUpdate.collectAsStateWithLifecycle()
+    val availablePluginUpdate by pluginUpdateService.availableUpdate.collectAsStateWithLifecycle()
+    val pluginPermissionReview by pluginUpdateService.permissionReview.collectAsStateWithLifecycle()
+
+    val welcomeRepository: WelcomeRepository = koinInject()
+    val showOnboarding by welcomeRepository.shouldShowOnboarding.collectAsStateWithLifecycle()
+    val pluginTutorialController: PluginTutorialController = koinInject()
+
+    var showSupportDialog by remember { mutableStateOf(false) }
+    var supportDialogIsReminder by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showOnboarding) {
+        if (showOnboarding) return@LaunchedEffect
+        val current = settingsRepository.getCurrentSettings()
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (DebugConfig.FORCE_SUPPORT_REMINDER) {
+            supportDialogIsReminder = true
+            showSupportDialog = true
+            settingsRepository.updateSettings(
+                current.copy(lastSupportReminderEpochMs = now))
+            return@LaunchedEffect
+        }
+        if (!current.supportRemindersEnabled) return@LaunchedEffect
+        val last = current.lastSupportReminderEpochMs
+        if (last == 0L) {
+            settingsRepository.updateSettings(
+                current.copy(lastSupportReminderEpochMs = now))
+        } else if (now - last >= SupportReminderIntervalMillis) {
+            supportDialogIsReminder = true
+            showSupportDialog = true
+            settingsRepository.updateSettings(
+                current.copy(lastSupportReminderEpochMs = now))
+        }
+    }
+
+    val startRoute = if (showOnboarding) Routes.Welcome else Routes.Home
+
+    val navigationState = rememberNavigationState(
+        startRoute = startRoute, topLevelRoutes = TOP_LEVEL_ROUTES
+    )
+    val navigator = remember(navigationState) {
+        Navigator(navigationState)
+    }
+
+    AppLocaleProvider(userSettings.language) {
+        SpotubeTheme(settings = userSettings, precompiled = precompiledTheme, liveContext = themeContext) {
+            CompositionLocalProvider(
+                LocalSupportPrompt provides {
+                    supportDialogIsReminder = false
+                    showSupportDialog = true
+                },
+                LocalPluginTutorialController provides pluginTutorialController,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val currentRoute =
+                        navigationState.backStacks[navigationState.topLevelRoute]?.last()
+                    LaunchedEffect(currentRoute) {
+                        pluginTutorialController.onRouteChanged(currentRoute as? Routes)
+                    }
+
+                    Box(Modifier.fillMaxSize()) {
+                        AppShell(navigator, navigationState) {
+                            SharedTransitionLayout {
+                                CompositionLocalProvider(
+                                    LocalSharedTransitionScope provides this@SharedTransitionLayout
+                                ) {
+                                    Column {
+                                        NavDisplay(
+                                            modifier = Modifier.fillMaxSize(),
+                                            onBack = navigator::pop,
+                                            entries = navigationState.toEntries(koinEntryProvider()),
+                                            transitionSpec = navPushTransitionSpec,
+                                            popTransitionSpec = navPopTransitionSpec,
+                                            predictivePopTransitionSpec = navPredictivePopTransitionSpec
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        when (currentRoute) {
+                            Routes.WebView -> WebViewScreen(koinInject())
+                            else -> {}
+                        }
+                    }
+                }
+                content()
+                PluginTutorialOverlay(pluginTutorialController)
+                availableAppUpdate?.let { update ->
+                    AppUpdateDialog(
+                        update = update,
+                        onDismiss = appUpdateService::dismissUpdate,
+                        onIgnore = appUpdateService::ignoreUpdate,
+                        onUpdate = {
+                            runCatching { openUrlInBrowser("https://spotube.org/downloads/") }
+                            appUpdateService.dismissUpdate()
+                        })
+                }
+                availablePluginUpdate?.let { update ->
+                    PluginUpdateDialog(
+                        update = update,
+                        onDismiss = pluginUpdateService::dismissUpdate,
+                        onIgnore = pluginUpdateService::ignoreUpdate,
+                        onUpdate = pluginUpdateService::installUpdate)
+                }
+                availableThemeUpdate?.let { update ->
+                    ThemeUpdateDialog(
+                        update = update,
+                        onDismiss = themeUpdateService::dismissPrompt,
+                        onIgnore = themeUpdateService::ignorePrompt,
+                        onUpdate = themeUpdateService::installPrompt)
+                }
+                pluginPermissionReview?.let { review ->
+                    PluginPermissionDialog(
+                        pluginInfo = review.pending.entry,
+                        title = review.pending.title,
+                        message = review.errorMessage ?: review.pending.message,
+                        confirmLabel = review.pending.confirmLabel?.takeIf { review.canConfirm },
+                        existingPlugin = review.pending.existingEntry,
+                        permissions = review.pending.permissions,
+                        logoPath = review.logoPath,
+                        onConfirm = if (review.canConfirm) pluginUpdateService::confirmPermissionReview else null,
+                        isConfirming = review.isInstalling,
+                        onDismiss = pluginUpdateService::dismissPermissionReview)
+                }
+                SupportDialog(
+                    visible = showSupportDialog,
+                    onDismissRequest = { showSupportDialog = false },
+                    isReminder = supportDialogIsReminder)
+            }
+        }
+    }
+}
