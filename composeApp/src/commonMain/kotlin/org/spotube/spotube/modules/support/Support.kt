@@ -81,8 +81,9 @@ class SupportPromptState {
 
 val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
 
+// App.kt ke Unresolved reference 'SupportDialog' error ko khatam karne ke liye
 @Composable
-fun SupportPromptDialog(
+fun SupportDialog(
     state: SupportPromptState = LocalSupportPrompt.current,
 ) {
     if (!state.isOpen) return
@@ -191,7 +192,7 @@ fun SupportScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Copy UPI ID Button (Subtle Apple Pill)
+                // Copy UPI Button
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -214,7 +215,7 @@ fun SupportScreen(
                     )
                 }
 
-                // Pay via UPI Button (Clean Primary Accent)
+                // Pay via UPI Button
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -278,7 +279,6 @@ fun SupportScreen(
                 )
             }
 
-            // Thin Apple-style Hairline Divider
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
