@@ -55,25 +55,25 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: |
-          ./gradlew :composeApp:generateComposeResClass :composeApp:assembleStableDebug --no-daemon --no-configuration-cache --continue 2>&1 | tee build_log.txt || {
-            echo "=== ALL COMPILE ERRORS ==="
-            grep -E "^e:|Caused by:|Unresolved reference|Argument type mismatch|Too many arguments|No value passed" build_log.txt | tail -n 40
-            exit 1
-          }
+        run: ./gradlew :composeApp:generateComposeResClass :composeApp:assembleStableDebug --no-daemon --no-configuration-cache
 
-      - name: Check APK Launcher Activity
+      - name: Find and Check APK
         run: |
-          APK_PATH="composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk"
+          echo "=== ALL GENERATED APKS ==="
+          find composeApp/build/outputs/apk -name "*.apk" || true
+          APK_PATH=$(find composeApp/build/outputs/apk -name "*.apk" -type f | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found!"
+            exit 1
+          fi
+          cp -f "$APK_PATH" Musiva-debug.apk
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n 1)
           echo "=== APK BADGING ==="
-          "$AAPT2" dump badging "$APK_PATH" | grep -E "package:|application-label:|launchable-activity:|application-icon" || true
-          echo "=== MERGED MANIFEST ACTIVITIES ==="
-          "$AAPT2" dump xmltree "$APK_PATH" --file AndroidManifest.xml | grep -E "activity|MAIN|LAUNCHER|exported|enabled" || true
+          "$AAPT2" dump badging Musiva-debug.apk | grep -E "package:|application-label:|launchable-activity:|application-icon" || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Musiva-debug-apk
-          path: composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk
+          path: Musiva-debug.apk
           if-no-files-found: error
