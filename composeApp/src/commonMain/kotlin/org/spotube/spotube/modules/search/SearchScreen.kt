@@ -1,18 +1,18 @@
 /*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+- This program is free software: you can redistribute it and/or modify
+- it under the terms of the GNU Affero General Public License as published by
+- the Free Software Foundation, either version 3 of the License, or
+- (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
+- This program is distributed in the hope that it will be useful,
+- but WITHOUT ANY WARRANTY; without even the implied warranty of
+- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+- You should have received a copy of the GNU Affero General Public License
+- along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube.modules.search
@@ -117,6 +117,10 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.isDesktop
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
+import org.spotube.spotube.modules.discovery.IndianCuratedSong
+import org.spotube.spotube.modules.discovery.IndianMoodHub
+import org.spotube.spotube.modules.discovery.MoodCategory
+import org.spotube.spotube.modules.discovery.indianTopAndHiddenGems
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
@@ -159,6 +163,27 @@ import spotube.composeapp.generated.resources.search_warm_speakers
 import spotube.composeapp.generated.resources.search_warm_vinyl
 
 private val GridMinCellSize = 180.dp
+
+private fun MetadataTrack.toCuratedSong(index: Int): IndianCuratedSong {
+    val artistNames = artists.joinToString(", ") { it.name }.ifBlank { "Indian Artist" }
+    val combined = "${title.lowercase()} ${artistNames.lowercase()} ${(album?.title ?: "").lowercase()}"
+    val mood = when {
+        combined.contains("ghazal") || combined.contains("mehfil") -> MoodCategory.GHAZAL
+        combined.contains("folk") || combined.contains("kajri") || combined.contains("lokgeet") -> MoodCategory.FOLK
+        combined.contains("raga") || combined.contains("classical") || combined.contains("sufi") -> MoodCategory.RAGA
+        else -> MoodCategory.SOULFUL
+    }
+    return IndianCuratedSong(
+        id = id.ifBlank { "search_$index" },
+        title = title,
+        artist = artistNames,
+        tag = "Search Match",
+        ragaOrMood = album?.title?.takeIf { it.isNotBlank() } ?: mood.title,
+        lyricsHint = title.lowercase(),
+        category = mood,
+        isHiddenGem = index == 0
+    )
+}
 
 @Composable
 fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
@@ -215,6 +240,28 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                 startPosition = 0,
                 collectionEntry = null
             )
+        }
+    }
+
+    val liveSearchSongs = remember(state.tracks.items) {
+        if (state.tracks.items.isNotEmpty()) {
+            state.tracks.items.mapIndexed { idx, track -> track.toCuratedSong(idx) }
+        } else {
+            indianTopAndHiddenGems
+        }
+    }
+
+    var moodStatus by remember { mutableStateOf<String?>(null) }
+
+    fun handleCuratedSongSelect(song: IndianCuratedSong) {
+        val matchedTrack = state.tracks.items.firstOrNull { track ->
+            track.id == song.id || track.title.equals(song.title, ignoreCase = true)
+        }
+        if (matchedTrack != null) {
+            moodStatus = "Playing: ${matchedTrack.title}"
+            playSingleTrack(matchedTrack)
+        } else {
+            moodStatus = "Filtered for: ${song.title} (${song.ragaOrMood})"
         }
     }
 
@@ -373,6 +420,14 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                         onTabSelected = viewModel::onTabSelected
                     )
                 }
+
+                IndianMoodHub(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    songs = liveSearchSongs,
+                    externalQuery = state.query,
+                    statusMessage = moodStatus,
+                    onSelectSong = ::handleCuratedSongSelect
+                )
             }
 
             val searchTabStateHolder = rememberSaveableStateHolder()
