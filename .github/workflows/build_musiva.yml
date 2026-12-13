@@ -35,9 +35,11 @@ jobs:
       - name: Rename Spotube to Musiva in UI texts
         run: |
           if [ -f "musiva_icon.png" ]; then
-            find composeApp/src/androidMain/res -name "ic_launcher*.png" -exec cp musiva_icon.png {} \;
-            cp musiva_icon.png composeApp/src/androidMain/ic_launcher-playstore.png
-            cp musiva_icon.png composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
+            find composeApp/src/androidMain/res -name "ic_launcher*.png" -exec cp -f musiva_icon.png {} \;
+            find composeApp/src/androidMain/res -name "ic_stat_spotube.png" -exec cp -f musiva_icon.png {} \;
+            cp -f musiva_icon.png composeApp/src/androidMain/ic_launcher-playstore.png
+            cp -f musiva_icon.png composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
+            find assets/branding -name "spotube*.png" -exec cp -f musiva_icon.png {} \;
           fi
           if [ -f "scripts/rebrand_musiva.py" ]; then
             python3 scripts/rebrand_musiva.py
@@ -64,18 +66,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-        - name: Rename Spotube to Musiva in UI texts
-        run: |
-          if [ -f "musiva_icon.png" ]; then
-            find composeApp/src/androidMain/res -name "ic_launcher*.png" -exec cp -f musiva_icon.png {} \;
-            find composeApp/src/androidMain/res -name "ic_stat_spotube.png" -exec cp -f musiva_icon.png {} \;
-            cp -f musiva_icon.png composeApp/src/androidMain/ic_launcher-playstore.png
-            cp -f musiva_icon.png composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
-            find assets/branding -name "spotube*.png" -exec cp -f musiva_icon.png {} \;
-          fi
-          if [ -f "scripts/rebrand_musiva.py" ]; then
-            python3 scripts/rebrand_musiva.py
-          fi
           name: Musiva-debug-apk
           path: composeApp/build/outputs/apk/stable/debug/composeApp-stable-debug.apk
           if-no-files-found: error
