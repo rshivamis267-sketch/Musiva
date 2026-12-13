@@ -83,47 +83,19 @@ class SupportPromptState {
 
 val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
 
-// Overload 1: Jab SupportDialog { ... } bina state ke call ho
 @Composable
 fun SupportDialog(
-    onDismissRequest: () -> Unit,
-) {
-    val state = LocalSupportPrompt.current
-    SupportDialogContent(
-        isOpen = true,
-        onDismiss = {
-            state.closeSupport()
-            onDismissRequest()
-        }
-    )
-}
-
-// Overload 2: Jab SupportDialog() ya SupportDialog(state) call ho
-@Composable
-fun SupportDialog(
-    state: SupportPromptState = LocalSupportPrompt.current,
     onDismissRequest: () -> Unit = {},
 ) {
-    SupportDialogContent(
-        isOpen = state.isOpen,
-        onDismiss = {
-            state.closeSupport()
-            onDismissRequest()
-        }
-    )
-}
-
-@Composable
-private fun SupportDialogContent(
-    isOpen: Boolean,
-    onDismiss: () -> Unit,
-) {
-    if (!isOpen) return
+    val state = LocalSupportPrompt.current
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.80f))
-            .clickable { onDismiss() }
+            .clickable {
+                state.closeSupport()
+                onDismissRequest()
+            }
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
