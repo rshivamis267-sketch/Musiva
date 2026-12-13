@@ -16,7 +16,6 @@ fun IndianCuratedSong.toMoodQueueEntry(
         artists = listOf(this.artist),
         album = this.ragaOrMood,
         duration = 0L,
-        artworkModel = null,
     )
 }
 
