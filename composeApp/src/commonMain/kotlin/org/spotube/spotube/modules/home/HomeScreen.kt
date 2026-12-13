@@ -264,6 +264,18 @@ private fun HomeContent(
         PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + shellBottomInset)
     }
 
+    val liveHomeTracks = remember(state) {
+        if (state is HomeScreenState.Data) {
+            state.browseSections.values
+                .flatten()
+                .flatMap { section -> section.items }
+                .filterIsInstance<MetadataBrowseItem.Track>()
+                .map { it.data }
+        } else {
+            emptyList()
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -273,6 +285,7 @@ private fun HomeContent(
         item(key = "indian_mood_hub") {
             ConnectedIndianMoodHub(
                 audioPlayerQueue = audioPlayerQueue,
+                liveMetadataTracks = liveHomeTracks,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
