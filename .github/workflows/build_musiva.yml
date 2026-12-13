@@ -55,12 +55,17 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :composeApp:generateComposeResClass :composeApp:assembleStableDebug --no-daemon --no-configuration-cache
+        run: |
+          set -o pipefail
+          ./gradlew :composeApp:generateComposeResClass :composeApp:assembleStableDebug --no-daemon --no-configuration-cache --continue 2>&1 | tee build_log.txt || {
+            echo "================ ALL COMPILE ERRORS ================"
+            grep -E "^e:|Location:|Unresolved reference|Argument type mismatch|Too many arguments|No value passed" build_log.txt || true
+            echo "===================================================="
+            exit 1
+          }
 
       - name: Find and Check APK
         run: |
-          echo "=== ALL GENERATED APKS ==="
-          find composeApp/build/outputs/apk -name "*.apk" || true
           APK_PATH=$(find composeApp/build/outputs/apk -name "*.apk" -type f | head -n 1)
           if [ -z "$APK_PATH" ]; then
             echo "No APK found!"
