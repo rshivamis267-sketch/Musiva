@@ -83,21 +83,47 @@ class SupportPromptState {
 
 val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
 
-// App.kt ke SupportDialog { ... } call se match karne ke liye onDismissRequest lambda pehle rakha gaya hai
+// Overload 1: Jab SupportDialog { ... } bina state ke call ho
 @Composable
 fun SupportDialog(
-    onDismissRequest: () -> Unit = {},
-    state: SupportPromptState = LocalSupportPrompt.current,
+    onDismissRequest: () -> Unit,
 ) {
-    if (!state.isOpen) return
+    val state = LocalSupportPrompt.current
+    SupportDialogContent(
+        isOpen = true,
+        onDismiss = {
+            state.closeSupport()
+            onDismissRequest()
+        }
+    )
+}
+
+// Overload 2: Jab SupportDialog() ya SupportDialog(state) call ho
+@Composable
+fun SupportDialog(
+    state: SupportPromptState = LocalSupportPrompt.current,
+    onDismissRequest: () -> Unit = {},
+) {
+    SupportDialogContent(
+        isOpen = state.isOpen,
+        onDismiss = {
+            state.closeSupport()
+            onDismissRequest()
+        }
+    )
+}
+
+@Composable
+private fun SupportDialogContent(
+    isOpen: Boolean,
+    onDismiss: () -> Unit,
+) {
+    if (!isOpen) return
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.80f))
-            .clickable {
-                state.closeSupport()
-                onDismissRequest()
-            }
+            .clickable { onDismiss() }
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
