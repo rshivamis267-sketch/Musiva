@@ -55,7 +55,12 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :composeApp:generateComposeResClass :composeApp:assembleStableDebug --no-daemon --no-configuration-cache --stacktrace
+        run: |
+          ./gradlew :composeApp:generateComposeResClass :composeApp:assembleStableDebug --no-daemon --no-configuration-cache --continue 2>&1 | tee build_log.txt || {
+            echo "=== ALL COMPILE ERRORS ==="
+            grep -E "^e:|Caused by:|Unresolved reference|Argument type mismatch|Too many arguments|No value passed" build_log.txt | tail -n 40
+            exit 1
+          }
 
       - name: Check APK Launcher Activity
         run: |
