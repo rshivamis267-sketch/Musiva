@@ -5,7 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -17,6 +19,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.spotube.spotube.modules.support.SupportScreen
+
+// SettingsScreen.kt aur SettingsSidebarLayout.kt ke LazyListScope.supportSection() call ke liye
+fun LazyListScope.supportSection(
+    onOpenSupport: (() -> Unit)? = null,
+) {
+    item(key = "support_section") {
+        SupportSection()
+    }
+}
 
 @Composable
 fun SupportSection(
@@ -41,6 +52,7 @@ fun SupportSection(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 600.dp)
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color(0xFF121212))
