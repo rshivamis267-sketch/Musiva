@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -20,12 +21,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxGlobe
+import org.spotube.spotube.resources.iconsax.IconsaxHeart
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.musiva_qr
 
-// Jab ready ho tab yahan apni asli UPI ID aur Website link daal dena
-private const val MUSIVA_UPI_ID = "rshivamis267-2@oksbi"
+private const val MUSIVA_UPI_ID = "yourupi@upi"
 private const val MUSIVA_WEBSITE_URL = "https://musiva.app"
+
+// Welcome स्क्रीन के एरर को रोकने के लिए आवश्यक मॉडल
+data class DonationOption(
+    val title: String,
+    val url: String,
+    val icon: ImageVector,
+    val color: Color = Color(0xFF6C63FF),
+)
+
+val donationOptions = listOf(
+    DonationOption(
+        title = "Support Musiva via UPI",
+        url = "upi://pay?pa=$MUSIVA_UPI_ID&pn=Musiva&cu=INR",
+        icon = Iconsax.IconsaxHeart,
+        color = Color(0xFFE91E63)
+    ),
+    DonationOption(
+        title = "Official Website",
+        url = MUSIVA_WEBSITE_URL,
+        icon = Iconsax.IconsaxGlobe,
+        color = Color(0xFF2196F3)
+    )
+)
 
 @Composable
 fun SupportScreen(
