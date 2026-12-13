@@ -30,7 +30,7 @@ import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxGlobe
 import org.spotube.spotube.resources.iconsax.IconsaxHeart
 import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.app_name
+import spotube.composeapp.generated.resources.allStringResources
 import spotube.composeapp.generated.resources.musiva_qr
 
 // Jab aapki UPI ID aur Website final ho jaye, bas in 3 lines ko badal dena:
@@ -48,7 +48,6 @@ private val AppleAccentBlue = Color(0xFF0A84FF)
 private val AppleTextPrimary = Color(0xFFFFFFFF)
 private val AppleTextSecondary = Color(0xFF8E8E93)
 
-// DonationPage.kt ke id aur StringResource title error ko fix karne ke liye
 data class DonationOption(
     val id: String,
     val title: StringResource,
@@ -57,65 +56,45 @@ data class DonationOption(
     val color: Color = AppleAccentBlue,
 )
 
-val donationOptions = listOf(
-    DonationOption(
-        id = "upi",
-        title = Res.string.app_name,
-        url = "upi://pay?pa=$MUSIVA_UPI_ID&pn=Musiva&cu=INR",
-        icon = Iconsax.IconsaxHeart,
-        color = AppleAccentBlue
-    ),
-    DonationOption(
-        id = "website",
-        title = Res.string.app_name,
-        url = MUSIVA_WEBSITE_URL,
-        icon = Iconsax.IconsaxGlobe,
-        color = AppleAccentBlue
+private val FallbackTitleRes: StringResource
+    get() = Res.allStringResources.values.first()
+
+val donationOptions: List<DonationOption>
+    get() = listOf(
+        DonationOption(
+            id = "upi",
+            title = FallbackTitleRes,
+            url = "upi://pay?pa=$MUSIVA_UPI_ID&pn=Musiva&cu=INR",
+            icon = Iconsax.IconsaxHeart,
+            color = AppleAccentBlue
+        ),
+        DonationOption(
+            id = "website",
+            title = FallbackTitleRes,
+            url = MUSIVA_WEBSITE_URL,
+            icon = Iconsax.IconsaxGlobe,
+            color = AppleAccentBlue
+        )
     )
-)
 
-// App.kt:223, HomeScreen.kt:196 aur AppSidebar.kt:201 ke sabhi calls ko handle karne ke liye
-class SupportPromptState(
-    val openSupport: () -> Unit = {},
-) {
-    var isOpen by mutableStateOf(false)
-        private set
+// App.kt:223 aur HomeScreen.kt:196 ke exact match ke liye typealias
+typealias SupportPromptState = () -> Unit
 
-    operator fun invoke() {
-        isOpen = true
-        openSupport()
-    }
+val LocalSupportPrompt = staticCompositionLocalOf<SupportPromptState> { {} }
 
-    fun show() {
-        isOpen = true
-        openSupport()
-    }
-
-    fun closeSupport() {
-        isOpen = false
-    }
-}
-
-val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
-
-// App.kt:301 ke visible, isReminder aur onDismissRequest parameters ke saath match karta hua
 @Composable
 fun SupportDialog(
     visible: Boolean = true,
     isReminder: Boolean = false,
     onDismissRequest: () -> Unit = {},
 ) {
-    val state = LocalSupportPrompt.current
-    if (!visible && !state.isOpen) return
+    if (!visible) return
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.80f))
-            .clickable {
-                state.closeSupport()
-                onDismissRequest()
-            }
+            .clickable { onDismissRequest() }
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
