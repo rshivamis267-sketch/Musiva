@@ -43,6 +43,7 @@ data class IndianCuratedSong(
     val artist: String,
     val tag: String,
     val ragaOrMood: String,
+    val lyricsHint: String = "",
     val category: MoodCategory,
     val isHiddenGem: Boolean = false,
 )
@@ -54,6 +55,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         artist = "Ustad Rashid Khan",
         tag = "Hidden Gem",
         ragaOrMood = "Raga Bhairavi • Morning Peace",
+        lyricsHint = "bhor bhaye panthi re aawan ko",
         category = MoodCategory.HIDDEN_GEMS,
         isHiddenGem = true
     ),
@@ -63,6 +65,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         artist = "Malini Awasthi",
         tag = "Folk Gem",
         ragaOrMood = "Bundeli Lokgeet • Rain",
+        lyricsHint = "sawani ghata ghir aayi",
         category = MoodCategory.FOLK,
         isHiddenGem = true
     ),
@@ -72,6 +75,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         artist = "Mehdi Hassan",
         tag = "Ghazal Classic",
         ragaOrMood = "Raga Yaman • Evening",
+        lyricsHint = "ranjish hi sahi dil hi dukhane ke liye",
         category = MoodCategory.GHAZAL,
         isHiddenGem = false
     ),
@@ -81,6 +85,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         artist = "Farida Khanum",
         tag = "Ghazal Gem",
         ragaOrMood = "Raga Yaman • Mehfil",
+        lyricsHint = "aaj jaane ki zid na karo",
         category = MoodCategory.GHAZAL,
         isHiddenGem = true
     ),
@@ -90,6 +95,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         artist = "Abida Parveen & Rahat Fateh Ali",
         tag = "Sufi Classic",
         ragaOrMood = "Raga Yaman • Devotional",
+        lyricsHint = "chhap tilak sab chheeni re mose naina milai ke",
         category = MoodCategory.RAGA,
         isHiddenGem = false
     ),
@@ -99,6 +105,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         artist = "Mohammed Rafi",
         tag = "Golden Classic",
         ragaOrMood = "Nostalgic • Evergreen",
+        lyricsHint = "yaad na jaye beete dinon ki",
         category = MoodCategory.SOULFUL,
         isHiddenGem = false
     )
@@ -107,29 +114,74 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
 fun getMoodPriorityList(
     mood: MoodCategory,
     songs: List<IndianCuratedSong> = indianTopAndHiddenGems,
+    query: String = "",
 ): List<IndianCuratedSong> {
-    val filtered = when (mood) {
-        MoodCategory.ALL -> songs
-        MoodCategory.HIDDEN_GEMS -> songs.filter { it.isHiddenGem || it.category == MoodCategory.HIDDEN_GEMS }
-        else -> songs.filter { it.category == mood }
+    val cleanQuery = query.trim().lowercase()
+
+    val filtered = songs.filter { song ->
+        val moodMatch = when (mood) {
+            MoodCategory.ALL -> true
+            MoodCategory.HIDDEN_GEMS -> song.isHiddenGem || song.category == MoodCategory.HIDDEN_GEMS
+            else -> song.category == mood
+        }
+        if (!moodMatch) return@filter false
+
+        if (cleanQuery.isEmpty()) return@filter true
+
+        song.title.lowercase().contains(cleanQuery) ||
+            song.artist.lowercase().contains(cleanQuery) ||
+            song.ragaOrMood.lowercase().contains(cleanQuery) ||
+            song.lyricsHint.lowercase().contains(cleanQuery) ||
+            song.tag.lowercase().contains(cleanQuery)
     }
-    return filtered.sortedByDescending { it.isHiddenGem }
+
+    return filtered.sortedWith(
+        compareByDescending<IndianCuratedSong> { song ->
+            if (cleanQuery.isEmpty()) 0 else searchMatchScore(song, cleanQuery)
+        }.thenByDescending { it.isHiddenGem }
+    )
+}
+
+private fun searchMatchScore(song: IndianCuratedSong, query: String): Int {
+    var score = 0
+    if (song.title.lowercase().contains(query)) score += 40
+    if (song.lyricsHint.lowercase().contains(query)) score += 35
+    if (song.ragaOrMood.lowercase().contains(query)) score += 30
+    if (song.artist.lowercase().contains(query)) score += 20
+    if (song.tag.lowercase().contains(query)) score += 15
+    return score
 }
 
 @Composable
 fun IndianMoodHub(
     modifier: Modifier = Modifier,
     songs: List<IndianCuratedSong> = indianTopAndHiddenGems,
+    externalQuery: String = "",
     statusMessage: String? = null,
     onSelectSong: (IndianCuratedSong) -> Unit = {},
 ) {
     var currentMood by remember { mutableStateOf(MoodCategory.ALL) }
-    val moodList = remember(currentMood, songs) {
-        getMoodPriorityList(currentMood, songs)
+    var activeQuery by remember(externalQuery) { mutableStateOf(externalQuery) }
+
+    val moodList = remember(currentMood, songs, activeQuery) {
+        getMoodPriorityList(
+            mood = currentMood,
+            songs = songs,
+            query = activeQuery
+        )
     }
     var selectedSongId by remember(moodList) {
         mutableStateOf(moodList.firstOrNull()?.id)
     }
+
+    val quickFilters = listOf(
+        "" to "All",
+        "yaad" to "Lyrics: Yaad",
+        "yaman" to "Raga Yaman",
+        "bhairavi" to "Bhairavi",
+        "bundeli" to "Bundeli",
+        "ghazal" to "Ghazal"
+    )
 
     Column(
         modifier = modifier
@@ -161,6 +213,51 @@ fun IndianMoodHub(
             )
         }
 
+        // Search / Lyrics / Raga quick filter chips
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            quickFilters.forEach { (q, label) ->
+                val isSelected = activeQuery.equals(q, ignoreCase = true)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) MoodSelectedBg else MoodItemBg)
+                        .border(
+                            0.5.dp,
+                            if (isSelected) MoodBlue else MoodBorder,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable {
+                            activeQuery = q
+                            val top = getMoodPriorityList(
+                                mood = currentMood,
+                                songs = songs,
+                                query = q
+                            ).firstOrNull()
+                            if (top != null) {
+                                selectedSongId = top.id
+                                onSelectSong(top)
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    BasicText(
+                        text = label,
+                        style = TextStyle(
+                            color = if (isSelected) MoodBlue else MoodGray,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            }
+        }
+
+        // Mood buttons row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -175,7 +272,11 @@ fun IndianMoodHub(
                         .background(if (active) MoodBlue else MoodItemBg)
                         .clickable {
                             currentMood = mood
-                            val top = getMoodPriorityList(mood, songs).firstOrNull()
+                            val top = getMoodPriorityList(
+                                mood = mood,
+                                songs = songs,
+                                query = activeQuery
+                            ).firstOrNull()
                             if (top != null) {
                                 selectedSongId = top.id
                                 onSelectSong(top)
@@ -195,6 +296,7 @@ fun IndianMoodHub(
             }
         }
 
+        // Updated list based on search + mood
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             moodList.forEachIndexed { idx, song ->
                 val isSelected = song.id == selectedSongId
