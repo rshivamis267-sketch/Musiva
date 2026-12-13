@@ -269,8 +269,8 @@ private fun HomeContent(
         val dataState = state as? HomeScreenState.Data ?: return@remember emptyList()
         val collected = mutableListOf<MetadataTrack>()
         for ((_, sections) in dataState.browseSections) {
-            for (section: MetadataBrowseSection in sections) {
-                for (item: MetadataBrowseItem in section.items) {
+            for (section in sections.orEmpty()) {
+                for (item in section.items.orEmpty()) {
                     if (item is MetadataBrowseItem.Track) {
                         collected.add(item.data)
                     }
