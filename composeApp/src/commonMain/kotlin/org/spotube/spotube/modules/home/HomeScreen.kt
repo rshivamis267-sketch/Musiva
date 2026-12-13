@@ -65,9 +65,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.currentWindowWidthBreakpoint
-import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseGenre
-import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
-import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseSection
+import org.spotube.plugin_interfaces.plugin_apis.browse.MetadataBrowseGenre
+import org.spotube.plugin_interfaces.plugin_apis.browse.MetadataBrowseItem
+import org.spotube.plugin_interfaces.plugin_apis.browse.MetadataBrowseSection
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.PlatformType
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.ui.component.AlbumCard
@@ -264,16 +265,19 @@ private fun HomeContent(
         PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + shellBottomInset)
     }
 
-    val liveHomeTracks = remember(state) {
-        if (state is HomeScreenState.Data) {
-            state.browseSections.values
-                .flatten()
-                .flatMap { section -> section.items }
-                .filterIsInstance<MetadataBrowseItem.Track>()
-                .map { it.data }
-        } else {
-            emptyList()
+    val liveHomeTracks: List<MetadataTrack> = remember(state) {
+        val dataState = state as? HomeScreenState.Data ?: return@remember emptyList()
+        val collected = mutableListOf<MetadataTrack>()
+        for ((_, sections) in dataState.browseSections) {
+            for (section: MetadataBrowseSection in sections) {
+                for (item: MetadataBrowseItem in section.items) {
+                    if (item is MetadataBrowseItem.Track) {
+                        collected.add(item.data)
+                    }
+                }
+            }
         }
+        collected
     }
 
     LazyColumn(
@@ -354,7 +358,8 @@ private fun HomeContent(
                     }
                 }
 
-                val currentSections = state.selectedGenreId?.let { state.browseSections[it] }
+                val currentSections: List<MetadataBrowseSection>? =
+                    state.selectedGenreId?.let { state.browseSections[it] }
 
                 if (currentSections == null) {
                     item {
