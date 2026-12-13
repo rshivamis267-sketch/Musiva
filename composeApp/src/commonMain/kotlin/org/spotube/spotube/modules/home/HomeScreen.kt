@@ -1,18 +1,18 @@
 /*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+- This program is free software: you can redistribute it and/or modify
+- it under the terms of the GNU Affero General Public License as published by
+- the Free Software Foundation, either version 3 of the License, or
+- (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
+- This program is distributed in the hope that it will be useful,
+- but WITHOUT ANY WARRANTY; without even the implied warranty of
+- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+- You should have received a copy of the GNU Affero General Public License
+- along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube.modules.home
@@ -65,10 +65,12 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.currentWindowWidthBreakpoint
-import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseGenre
-import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
-import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseSection
+import org.spotube.plugin_interfaces.plugin_apis.browse.MetadataBrowseGenre
+import org.spotube.plugin_interfaces.plugin_apis.browse.MetadataBrowseItem
+import org.spotube.plugin_interfaces.plugin_apis.browse.MetadataBrowseSection
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.PlatformType
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.ui.component.AlbumCard
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.ArtistCard
@@ -83,6 +85,7 @@ import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.modules.discovery.ConnectedIndianMoodHub
 import org.spotube.spotube.modules.shell.ConnectStatusBanner
 import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
 import org.spotube.spotube.getPlatform
@@ -108,6 +111,7 @@ import spotube.composeapp.generated.resources.cookie_regular
 @Composable
 fun HomeScreen(viewModel: HomeScreenViewModel) {
     val navigationCommands = koinInject<NavigationCommands>()
+    val audioPlayerQueue = koinInject<AudioPlayerQueue>()
     val openSupport = LocalSupportPrompt.current
     // AppSidebar (which holds the Jam/Devices tabs) only appears at Expanded+; show the
     // top-bar actions whenever the sidebar is absent so Medium-width screens don't lose them (#3273).
@@ -218,6 +222,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                 HomeContent(
                     listState = listState,
                     state = state,
+                    audioPlayerQueue = audioPlayerQueue,
                     onRetry = { viewModel.refresh() },
                     onGenreSelected = { viewModel.selectGenre(it) })
             } else {
@@ -231,6 +236,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                     HomeContent(
                         listState = listState,
                         state = state,
+                        audioPlayerQueue = audioPlayerQueue,
                         onRetry = { viewModel.refresh() },
                         onGenreSelected = { viewModel.selectGenre(it) })
                 }
@@ -249,6 +255,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
 private fun HomeContent(
     listState: androidx.compose.foundation.lazy.LazyListState,
     state: HomeScreenState,
+    audioPlayerQueue: AudioPlayerQueue,
     onRetry: () -> Unit,
     onGenreSelected: (String) -> Unit
 ) {
@@ -258,12 +265,35 @@ private fun HomeContent(
         PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + shellBottomInset)
     }
 
+    val liveHomeTracks: List<MetadataTrack> = remember(state) {
+        val dataState = state as? HomeScreenState.Data ?: return@remember emptyList()
+        val collected = mutableListOf<MetadataTrack>()
+        for ((_, sections) in dataState.browseSections) {
+            for (section: MetadataBrowseSection in sections) {
+                for (item: MetadataBrowseItem in section.items) {
+                    if (item is MetadataBrowseItem.Track) {
+                        collected.add(item.data)
+                    }
+                }
+            }
+        }
+        collected
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
     ) {
+        item(key = "indian_mood_hub") {
+            ConnectedIndianMoodHub(
+                audioPlayerQueue = audioPlayerQueue,
+                liveMetadataTracks = liveHomeTracks,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
         when (state) {
             is HomeScreenState.Loading -> {
                 item {
@@ -328,7 +358,8 @@ private fun HomeContent(
                     }
                 }
 
-                val currentSections = state.selectedGenreId?.let { state.browseSections[it] }
+                val currentSections: List<MetadataBrowseSection>? =
+                    state.selectedGenreId?.let { state.browseSections[it] }
 
                 if (currentSections == null) {
                     item {
