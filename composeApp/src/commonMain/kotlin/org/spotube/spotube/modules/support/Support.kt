@@ -1,162 +1,141 @@
-/*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
-
 package org.spotube.spotube.modules.support
 
-import org.spotube.millennium.composables.MillenniumDialogHeader
-import org.spotube.millennium.composables.MillenniumDialogTitle
-import org.spotube.millennium.composables.MillenniumDialogClose
-import org.spotube.millennium.composables.MillenniumDialogBody
-import org.spotube.millennium.composables.MillenniumDialogDescription
-import org.spotube.millennium.composables.MillenniumDialogFooter
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.composeunstyled.Text
-import org.spotube.spotube.core.ui.theming.AppTheme
-import org.spotube.spotube.openUrlInBrowser
-import org.spotube.spotube.resources.iconsax.BrandBuyMeACoffee
-import org.spotube.spotube.resources.iconsax.BrandOpencollective
-import org.spotube.spotube.resources.iconsax.BrandPatreon
-import org.spotube.spotube.resources.iconsax.Iconsax
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
-import org.spotube.millennium.composables.MillenniumButton
-import org.spotube.millennium.composables.MillenniumButtonStyle
-import org.spotube.millennium.composables.MillenniumDialog
-import org.spotube.spotube.core.ui.theming.AppIcon
+import org.jetbrains.compose.resources.painterResource
 import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.support_dialog_dismiss
-import spotube.composeapp.generated.resources.support_dialog_message
-import spotube.composeapp.generated.resources.support_dialog_reminder_hint
-import spotube.composeapp.generated.resources.support_dialog_title
-import spotube.composeapp.generated.resources.welcome_donate_bmac_subtitle
-import spotube.composeapp.generated.resources.welcome_donate_bmac_title
-import spotube.composeapp.generated.resources.welcome_donate_opencollective_subtitle
-import spotube.composeapp.generated.resources.welcome_donate_opencollective_title
-import spotube.composeapp.generated.resources.welcome_donate_patreon_subtitle
-import spotube.composeapp.generated.resources.welcome_donate_patreon_title
+import spotube.composeapp.generated.resources.musiva_qr
 
-/** A single donation destination offered across the app. */
-data class DonationOption(
-    val id: String,
-    val title: StringResource,
-    val subtitle: StringResource,
-    val url: String,
-    val icon: ImageVector)
+// Jab ready ho tab yahan apni asli UPI ID aur Website link daal dena
+private const val MUSIVA_UPI_ID = "yourupi@upi"
+private const val MUSIVA_WEBSITE_URL = "https://musiva.app"
 
-/** The donation destinations shown in onboarding, settings and the support prompt. */
-val donationOptions: List<DonationOption> = listOf(
-    DonationOption(
-        id = "patreon",
-        title = Res.string.welcome_donate_patreon_title,
-        subtitle = Res.string.welcome_donate_patreon_subtitle,
-        url = "https://patreon.com/krtirtho",
-        icon = Iconsax.BrandPatreon),
-    DonationOption(
-        id = "buymeacoffee",
-        title = Res.string.welcome_donate_bmac_title,
-        subtitle = Res.string.welcome_donate_bmac_subtitle,
-        url = "https://www.buymeacoffee.com/krtirtho",
-        icon = Iconsax.BrandBuyMeACoffee),
-    DonationOption(
-        id = "opencollective",
-        title = Res.string.welcome_donate_opencollective_title,
-        subtitle = Res.string.welcome_donate_opencollective_subtitle,
-        url = "https://opencollective.com/spotube",
-        icon = Iconsax.BrandOpencollective))
-
-/** Minimum time between two automatic support reminders. */
-const val SupportReminderIntervalMillis: Long = 7L * 24 * 60 * 60 * 1000
-
-/**
- * Opens the support prompt from anywhere inside the app shell. Hosted at the app root so the
- * sidebar, home top bar and the periodic reminder all drive the same dialog.
- */
-val LocalSupportPrompt = staticCompositionLocalOf { {} }
-
-/** Opens a donation destination in the user's browser. */
-fun openDonation(option: DonationOption) {
-    runCatching { openUrlInBrowser(option.url) }
-}
-
-/** A dialog that lets the user pick a way to support the project. */
 @Composable
-fun SupportDialog(
-    visible: Boolean,
-    onDismissRequest: () -> Unit,
-    isReminder: Boolean = false) {
-    MillenniumDialog(
-        visible = visible,
-        onDismissRequest = onDismissRequest,
-        modifier = Modifier.safeDrawingPadding()
+fun SupportScreen(
+    modifier: Modifier = Modifier,
+) {
+    val uriHandler = LocalUriHandler.current
+    val clipboardManager = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        MillenniumDialogHeader {
-            MillenniumDialogTitle(stringResource(Res.string.support_dialog_title))
-            MillenniumDialogClose()
-        }
-        MillenniumDialogBody {
-            MillenniumDialogDescription(stringResource(Res.string.support_dialog_message))
-            if (isReminder) {
+        Text(
+            text = "Support Musiva",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+
+        Text(
+            text = "Musiva ko support karne ke liye neeche diye gaye UPI QR code ko scan karein ya hamari official website par visit karein.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(220.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
+                        .padding(8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(Res.drawable.musiva_qr),
+                        contentDescription = "Musiva UPI QR Code",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+
                 Text(
-                    stringResource(Res.string.support_dialog_reminder_hint),
-                    style = AppTheme.typography.bodySmall,
-                    color = AppTheme.colors.onSurfaceVariant)
-            }
-            donationOptions.forEach { option ->
-                MillenniumButton(
-                    onClick = {
-                        openDonation(option)
-                        onDismissRequest()
-                    },
+                    text = "UPI ID: $MUSIVA_UPI_ID",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    style = MillenniumButtonStyle.Secondary) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppIcon(
-                            imageVector = option.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = if (option.id == "patreon") {
-                                AppTheme.colors.onSurface
-                            } else {
-                                Color.Unspecified
-                            })
-                        Text(stringResource(option.title))
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(MUSIVA_UPI_ID))
+                            copied = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (copied) "Copied!" else "Copy UPI ID")
+                    }
+
+                    Button(
+                        onClick = {
+                            runCatching {
+                                uriHandler.openUri(
+                                    "upi://pay?pa=$MUSIVA_UPI_ID&pn=Musiva&cu=INR"
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Pay via UPI")
                     }
                 }
             }
         }
-        MillenniumDialogFooter {
-            MillenniumButton(
-                onClick = onDismissRequest,
-                style = MillenniumButtonStyle.Quiet) {
-                Text(stringResource(Res.string.support_dialog_dismiss))
-            }
+
+        Button(
+            onClick = {
+                runCatching { uriHandler.openUri(MUSIVA_WEBSITE_URL) }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(
+                text = "Visit Official Website",
+                style = MaterialTheme.typography.titleMedium
+            )
         }
     }
 }
