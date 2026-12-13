@@ -72,19 +72,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-object SpatialAudioBridge {
-    private val _enabled = MutableStateFlow(false)
-    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
-
-    private val _mode = MutableStateFlow("MEDIUM")
-    val mode: StateFlow<String> = _mode.asStateFlow()
-
-    fun update(enabled: Boolean, mode: String) {
-        _enabled.value = enabled
-        _mode.value = mode.uppercase()
-    }
-}
-
 @Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
 actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface {
 
@@ -358,7 +345,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private var lastPlaybackState = Player.STATE_IDLE
 
     init {
-        @OptIn(UnstableApi::class)
         ensureSpatialEffectsForSession(exoPlayer.audioSessionId)
 
         scope.launch {
@@ -377,13 +363,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         }
 
         exoPlayer.addListener(object : Player.Listener {
-            @OptIn(UnstableApi::class)
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 ensureSpatialEffectsForSession(audioSessionId)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                @OptIn(UnstableApi::class)
                 ensureSpatialEffectsForSession(exoPlayer.audioSessionId)
                 syncPlaybackState(playbackState)
             }
@@ -497,7 +481,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 isDucked = false
                 pausedByTransientFocusLoss = false
                 applyVolume()
-                @OptIn(UnstableApi::class)
                 ensureSpatialEffectsForSession(exoPlayer.audioSessionId)
                 exoPlayer.play()
             }
@@ -616,7 +599,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                     isDucked = false
                     pausedByTransientFocusLoss = false
                     applyVolume()
-                    @OptIn(UnstableApi::class)
                     ensureSpatialEffectsForSession(exoPlayer.audioSessionId)
                     exoPlayer.playWhenReady = true
                 }
