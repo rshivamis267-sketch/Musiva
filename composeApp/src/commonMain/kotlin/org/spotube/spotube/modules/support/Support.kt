@@ -24,11 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxGlobe
 import org.spotube.spotube.resources.iconsax.IconsaxHeart
 import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.app_name
 import spotube.composeapp.generated.resources.musiva_qr
 
 // Jab aapki UPI ID aur Website final ho jaye, bas in 3 lines ko badal dena:
@@ -46,8 +48,10 @@ private val AppleAccentBlue = Color(0xFF0A84FF)
 private val AppleTextPrimary = Color(0xFFFFFFFF)
 private val AppleTextSecondary = Color(0xFF8E8E93)
 
+// DonationPage.kt ke id aur StringResource title error ko fix karne ke liye
 data class DonationOption(
-    val title: String,
+    val id: String,
+    val title: StringResource,
     val url: String,
     val icon: ImageVector,
     val color: Color = AppleAccentBlue,
@@ -55,25 +59,36 @@ data class DonationOption(
 
 val donationOptions = listOf(
     DonationOption(
-        title = "Support Musiva via UPI",
+        id = "upi",
+        title = Res.string.app_name,
         url = "upi://pay?pa=$MUSIVA_UPI_ID&pn=Musiva&cu=INR",
         icon = Iconsax.IconsaxHeart,
         color = AppleAccentBlue
     ),
     DonationOption(
-        title = "Official Website & Review",
+        id = "website",
+        title = Res.string.app_name,
         url = MUSIVA_WEBSITE_URL,
         icon = Iconsax.IconsaxGlobe,
         color = AppleAccentBlue
     )
 )
 
-class SupportPromptState {
+// App.kt:223, HomeScreen.kt:196 aur AppSidebar.kt:201 ke sabhi calls ko handle karne ke liye
+class SupportPromptState(
+    val openSupport: () -> Unit = {},
+) {
     var isOpen by mutableStateOf(false)
         private set
 
-    fun openSupport() {
+    operator fun invoke() {
         isOpen = true
+        openSupport()
+    }
+
+    fun show() {
+        isOpen = true
+        openSupport()
     }
 
     fun closeSupport() {
@@ -83,11 +98,16 @@ class SupportPromptState {
 
 val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
 
+// App.kt:301 ke visible, isReminder aur onDismissRequest parameters ke saath match karta hua
 @Composable
 fun SupportDialog(
+    visible: Boolean = true,
+    isReminder: Boolean = false,
     onDismissRequest: () -> Unit = {},
 ) {
     val state = LocalSupportPrompt.current
+    if (!visible && !state.isOpen) return
+
     Box(
         modifier = Modifier
             .fillMaxSize()
