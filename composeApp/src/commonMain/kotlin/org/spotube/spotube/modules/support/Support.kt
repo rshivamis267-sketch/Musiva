@@ -24,7 +24,7 @@ import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.musiva_qr
 
 // Jab ready ho tab yahan apni asli UPI ID aur Website link daal dena
-private const val MUSIVA_UPI_ID = "yourupi@upi"
+private const val MUSIVA_UPI_ID = "rshivamis267-2@oksbi"
 private const val MUSIVA_WEBSITE_URL = "https://musiva.app"
 
 @Composable
