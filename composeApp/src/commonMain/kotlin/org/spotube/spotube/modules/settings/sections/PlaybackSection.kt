@@ -18,6 +18,7 @@
 package org.spotube.spotube.modules.settings.sections
 
 
+import org.spotube.spotube.core.audioplayer.SpatialAudioBridge
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_MAX_SECONDS
 import org.spotube.spotube.modules.settings.components.StepSliderSettingCard
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_SECONDS_OPTIONS
@@ -165,6 +166,7 @@ internal fun LazyListScope.playbackSection(
                 checked = spatialEnabled,
                 onCheckedChange = { enabled ->
                     spatialEnabled = enabled
+                    SpatialAudioBridge.update(enabled = enabled, mode = spatialMode.name)
                 }
             )
 
@@ -178,6 +180,7 @@ internal fun LazyListScope.playbackSection(
                     optionLabel = { it.label },
                     onOptionSelected = { mode ->
                         spatialMode = mode
+                        SpatialAudioBridge.update(enabled = spatialEnabled, mode = mode.name)
                     }
                 )
             }
