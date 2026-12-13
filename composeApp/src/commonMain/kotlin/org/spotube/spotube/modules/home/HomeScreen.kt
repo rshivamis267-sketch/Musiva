@@ -1,18 +1,18 @@
 /*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+- This program is free software: you can redistribute it and/or modify
+- it under the terms of the GNU Affero General Public License as published by
+- the Free Software Foundation, either version 3 of the License, or
+- (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
+- This program is distributed in the hope that it will be useful,
+- but WITHOUT ANY WARRANTY; without even the implied warranty of
+- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+- You should have received a copy of the GNU Affero General Public License
+- along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube.modules.home
@@ -83,6 +83,7 @@ import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.modules.discovery.IndianMoodHub
 import org.spotube.spotube.modules.shell.ConnectStatusBanner
 import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
 import org.spotube.spotube.getPlatform
@@ -264,6 +265,12 @@ private fun HomeContent(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
     ) {
+        item(key = "indian_mood_hub") {
+            IndianMoodHub(
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
         when (state) {
             is HomeScreenState.Loading -> {
                 item {
