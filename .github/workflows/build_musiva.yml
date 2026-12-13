@@ -41,6 +41,9 @@ jobs:
             cp -f musiva_icon.png composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
             find assets/branding -name "spotube*.png" -exec cp -f musiva_icon.png {} \;
           fi
+          if [ -f "assets/images/musiva_qr.png" ]; then
+            cp -f assets/images/musiva_qr.png composeApp/src/commonMain/composeResources/drawable/musiva_qr.png
+          fi
           if [ -f "scripts/rebrand_musiva.py" ]; then
             python3 scripts/rebrand_musiva.py
           fi
