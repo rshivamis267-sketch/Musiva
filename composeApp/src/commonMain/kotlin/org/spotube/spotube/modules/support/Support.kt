@@ -83,6 +83,7 @@ class SupportPromptState {
 
 val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
 
+// Single unambiguous SupportDialog matching App.kt line 223: SupportDialog { ... }
 @Composable
 fun SupportDialog(
     onDismissRequest: () -> Unit = {},
