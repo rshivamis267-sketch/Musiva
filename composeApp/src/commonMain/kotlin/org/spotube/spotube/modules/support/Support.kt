@@ -36,6 +36,9 @@ private const val MUSIVA_UPI_ID = "yourupi@upi"
 private const val MUSIVA_WEBSITE_URL = "https://musiva.app"
 private const val MUSIVA_REVIEW_URL = "https://musiva.app"
 
+// App.kt / Settings ke Unresolved reference 'SupportReminderIntervalMillis' error ko khatam karne ke liye
+const val SupportReminderIntervalMillis: Long = 30L * 24L * 60L * 60L * 1000L
+
 // Apple-style clean color palette
 private val AppleCardBg = Color(0xFF1C1C1E)
 private val AppleSecondaryBg = Color(0xFF2C2C2E)
@@ -81,7 +84,6 @@ class SupportPromptState {
 
 val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
 
-// App.kt ke Unresolved reference 'SupportDialog' error ko khatam karne ke liye
 @Composable
 fun SupportDialog(
     state: SupportPromptState = LocalSupportPrompt.current,
