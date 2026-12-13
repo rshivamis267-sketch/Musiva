@@ -55,7 +55,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :composeApp:assembleStableDebug --no-daemon --no-configuration-cache
+        run: ./gradlew :composeApp:generateComposeResClass :composeApp:assembleStableDebug --no-daemon --no-configuration-cache
 
       - name: Check APK Launcher Activity
         run: |
