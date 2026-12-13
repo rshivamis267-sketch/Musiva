@@ -1,24 +1,40 @@
 /*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+- This program is free software: you can redistribute it and/or modify
+- it under the terms of the GNU Affero General Public License as published by
+- the Free Software Foundation, either version 3 of the License, or
+- (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
+- This program is distributed in the hope that it will be useful,
+- but WITHOUT ANY WARRANTY; without even the implied warranty of
+- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+- You should have received a copy of the GNU Affero General Public License
+- along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube.modules.shell
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioSource
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioStream
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
@@ -31,25 +47,15 @@ import org.spotube.spotube.core.server.StreamingUrlRepository
 import org.spotube.spotube.core.server.TrackSourceRepository
 import org.spotube.spotube.core.server.normalizeManifestUrl
 import org.spotube.spotube.core.server.selectPreferredAudioStream
+import org.spotube.spotube.modules.audio.SpatialAudioConfig
+import org.spotube.spotube.modules.audio.SpatialAudioHub
 import org.spotube.spotube.modules.plugin.AudioPluginSource
 import org.spotube.spotube.modules.settings.SettingsRepository
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.time.Duration.Companion.milliseconds
-import org.jetbrains.compose.resources.StringResource
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.player_track_details_load_failed
 import spotube.composeapp.generated.resources.player_track_details_no_cached_source
 import spotube.composeapp.generated.resources.player_track_details_streams_not_cached
+import kotlin.time.Duration.Companion.milliseconds
 
 data class PlayerTrackDetails(
     val track: MetadataTrack,
@@ -66,7 +72,8 @@ data class PlayerTrackDetails(
     /** Raw error message (e.g. from an exception); takes precedence over [errorRes]. */
     val error: String? = null,
     /** Localized error to show when [error] is null. */
-    val errorRes: StringResource? = null)
+    val errorRes: StringResource? = null
+)
 
 data class PlayerOptionsUiState(
     val isMoreOptionsMenuOpen: Boolean = false,
@@ -75,7 +82,9 @@ data class PlayerOptionsUiState(
     val isEqualizerOpen: Boolean = false,
     val sleepTimerMinutes: String = "30",
     val sleepTimerRemainingMs: Long? = null,
-    val trackDetails: PlayerTrackDetails? = null)
+    val trackDetails: PlayerTrackDetails? = null,
+    val spatialConfig: SpatialAudioConfig = SpatialAudioConfig()
+)
 
 class PlayerOptionsViewModel(
     private val audioPlayer: AudioPlayerInterface,
@@ -84,7 +93,8 @@ class PlayerOptionsViewModel(
     private val streamingUrlRepository: StreamingUrlRepository,
     private val cacheManager: CacheManager,
     private val settingsRepository: SettingsRepository,
-    private val pluginManager: AudioPluginSource) : ViewModel() {
+    private val pluginManager: AudioPluginSource
+) : ViewModel() {
     private val _uiState = MutableStateFlow(PlayerOptionsUiState())
     val uiState: StateFlow<PlayerOptionsUiState> = _uiState.asStateFlow()
 
@@ -127,6 +137,10 @@ class PlayerOptionsViewModel(
         _uiState.update { it.copy(isEqualizerOpen = false) }
     }
 
+    fun updateSpatialConfig(config: SpatialAudioConfig) {
+        _uiState.update { it.copy(spatialConfig = config) }
+    }
+
     fun updateSleepTimerMinutes(minutes: String) {
         if (minutes.all(Char::isDigit)) {
             _uiState.update { it.copy(sleepTimerMinutes = minutes) }
@@ -164,7 +178,8 @@ class PlayerOptionsViewModel(
         trackDetailsJob?.cancel()
         _uiState.update {
             it.copy(
-                trackDetails = PlayerTrackDetails(track = track, isLoading = true))
+                trackDetails = PlayerTrackDetails(track = track, isLoading = true)
+            )
         }
         trackDetailsJob = viewModelScope.launch {
             runCatching {
@@ -187,13 +202,15 @@ class PlayerOptionsViewModel(
                     val preferredStream = selectPreferredAudioStream(
                         streams = streams,
                         preferredFormat = settings.streamingMusicFormat,
-                        preferredQuality = settings.streamingMusicQuality)
+                        preferredQuality = settings.streamingMusicQuality
+                    )
                     val activeStreamUrl = if (cachedStreamSource != null) cachedStream.url else null
                     val activeStreamMatchesPreference = when {
                         activeStreamUrl == null || preferredStream == null -> null
                         else -> activeStreamUrl == normalizeManifestUrl(
                             url = preferredStream.url,
-                            protocol = preferredStream.protocol)
+                            protocol = preferredStream.protocol
+                        )
                     }
 
                     PlayerTrackDetails(
@@ -210,7 +227,8 @@ class PlayerOptionsViewModel(
                             streams.isEmpty() && localCacheEntry == null ->
                                 Res.string.player_track_details_streams_not_cached
                             else -> null
-                        })
+                        }
+                    )
                 }
             }.onSuccess { details ->
                 _uiState.update { current ->
@@ -227,7 +245,9 @@ class PlayerOptionsViewModel(
                                 track = track,
                                 isLoading = false,
                                 error = error.message,
-                                errorRes = Res.string.player_track_details_load_failed))
+                                errorRes = Res.string.player_track_details_load_failed
+                            )
+                        )
                     } else current
                 }
             }
@@ -250,4 +270,17 @@ class PlayerOptionsViewModel(
         private const val MILLIS_PER_SECOND = 1_000L
         private const val MILLIS_PER_MINUTE = 60_000L
     }
+}
+
+@Composable
+fun PlayerOptionsSpatialSection(
+    viewModel: PlayerOptionsViewModel,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    SpatialAudioHub(
+        modifier = modifier,
+        initialConfig = uiState.spatialConfig,
+        onConfigChanged = viewModel::updateSpatialConfig
+    )
 }
