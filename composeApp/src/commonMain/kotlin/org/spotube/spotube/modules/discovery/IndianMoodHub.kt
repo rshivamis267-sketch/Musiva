@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -40,7 +41,7 @@ data class IndianCuratedSong(
     val id: String,
     val title: String,
     val artist: String,
-    val tag: String, // Classic, Folk, Ghazal, Hidden Gem
+    val tag: String,
     val ragaOrMood: String,
     val category: MoodCategory,
     val isHiddenGem: Boolean = false,
@@ -60,7 +61,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         id = "gem_2",
         title = "Kajri / Bundeli Monsoon Geet",
         artist = "Malini Awasthi",
-        tag = "Folk • Hidden Gem",
+        tag = "Folk Gem",
         ragaOrMood = "Bundeli Lokgeet • Rain",
         category = MoodCategory.FOLK,
         isHiddenGem = true
@@ -78,7 +79,7 @@ val indianTopAndHiddenGems: List<IndianCuratedSong> = listOf(
         id = "gem_3",
         title = "Aaj Jaane Ki Zid Na Karo",
         artist = "Farida Khanum",
-        tag = "Ghazal • Hidden Gem",
+        tag = "Ghazal Gem",
         ragaOrMood = "Raga Yaman • Mehfil",
         category = MoodCategory.GHAZAL,
         isHiddenGem = true
@@ -112,7 +113,6 @@ fun getMoodPriorityList(
         MoodCategory.HIDDEN_GEMS -> songs.filter { it.isHiddenGem || it.category == MoodCategory.HIDDEN_GEMS }
         else -> songs.filter { it.category == mood }
     }
-    // Hidden gems aur selected mood ke gaane sabse upar
     return filtered.sortedByDescending { it.isHiddenGem }
 }
 
@@ -120,6 +120,7 @@ fun getMoodPriorityList(
 fun IndianMoodHub(
     modifier: Modifier = Modifier,
     songs: List<IndianCuratedSong> = indianTopAndHiddenGems,
+    statusMessage: String? = null,
     onSelectSong: (IndianCuratedSong) -> Unit = {},
 ) {
     var currentMood by remember { mutableStateOf(MoodCategory.ALL) }
@@ -149,7 +150,17 @@ fun IndianMoodHub(
             )
         )
 
-        // Mood buttons row
+        if (!statusMessage.isNullOrBlank()) {
+            BasicText(
+                text = statusMessage,
+                style = TextStyle(
+                    color = MoodGreen,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -184,7 +195,6 @@ fun IndianMoodHub(
             }
         }
 
-        // Songs list (Top & Hidden Gems first)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             moodList.forEachIndexed { idx, song ->
                 val isSelected = song.id == selectedSongId
@@ -207,11 +217,14 @@ fun IndianMoodHub(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicText(
                             text = "${if (idx == 0) "★ TOP • " else ""}${song.title}",
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = TextStyle(
                                 color = MoodWhite,
                                 fontSize = 14.sp,
@@ -220,6 +233,7 @@ fun IndianMoodHub(
                         )
                         BasicText(
                             text = song.tag,
+                            maxLines = 1,
                             style = TextStyle(
                                 color = if (song.isHiddenGem) MoodGreen else MoodBlue,
                                 fontSize = 11.sp,
@@ -229,6 +243,8 @@ fun IndianMoodHub(
                     }
                     BasicText(
                         text = "${song.artist} • ${song.ragaOrMood}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = TextStyle(
                             color = MoodGray,
                             fontSize = 12.sp
