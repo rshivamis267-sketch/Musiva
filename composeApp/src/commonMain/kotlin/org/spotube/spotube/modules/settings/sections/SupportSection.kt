@@ -1,6 +1,7 @@
 package org.spotube.spotube.modules.settings.sections
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,21 +28,23 @@ fun SupportSection(
             .padding(vertical = 8.dp)
     ) {
         BasicText(
-            text = "Support & Community",
+            text = "SUPPORT & REVIEWS",
             style = TextStyle(
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
+                color = Color(0xFF8E8E93),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.6.sp
             ),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
         )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF18181B))
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF121212))
+                .border(0.5.dp, Color(0xFF38383A), RoundedCornerShape(18.dp))
         ) {
             SupportScreen(modifier = Modifier.fillMaxWidth())
         }
