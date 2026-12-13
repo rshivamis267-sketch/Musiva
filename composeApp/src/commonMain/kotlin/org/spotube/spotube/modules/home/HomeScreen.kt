@@ -69,6 +69,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseG
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseSection
 import org.spotube.spotube.PlatformType
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.ui.component.AlbumCard
 import org.spotube.spotube.core.ui.component.ApplicationMainBar
 import org.spotube.spotube.core.ui.component.ArtistCard
@@ -83,7 +84,7 @@ import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.modules.discovery.IndianMoodHub
+import org.spotube.spotube.modules.discovery.ConnectedIndianMoodHub
 import org.spotube.spotube.modules.shell.ConnectStatusBanner
 import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
 import org.spotube.spotube.getPlatform
@@ -109,6 +110,7 @@ import spotube.composeapp.generated.resources.cookie_regular
 @Composable
 fun HomeScreen(viewModel: HomeScreenViewModel) {
     val navigationCommands = koinInject<NavigationCommands>()
+    val audioPlayerQueue = koinInject<AudioPlayerQueue>()
     val openSupport = LocalSupportPrompt.current
     // AppSidebar (which holds the Jam/Devices tabs) only appears at Expanded+; show the
     // top-bar actions whenever the sidebar is absent so Medium-width screens don't lose them (#3273).
@@ -219,6 +221,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                 HomeContent(
                     listState = listState,
                     state = state,
+                    audioPlayerQueue = audioPlayerQueue,
                     onRetry = { viewModel.refresh() },
                     onGenreSelected = { viewModel.selectGenre(it) })
             } else {
@@ -232,6 +235,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                     HomeContent(
                         listState = listState,
                         state = state,
+                        audioPlayerQueue = audioPlayerQueue,
                         onRetry = { viewModel.refresh() },
                         onGenreSelected = { viewModel.selectGenre(it) })
                 }
@@ -250,6 +254,7 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
 private fun HomeContent(
     listState: androidx.compose.foundation.lazy.LazyListState,
     state: HomeScreenState,
+    audioPlayerQueue: AudioPlayerQueue,
     onRetry: () -> Unit,
     onGenreSelected: (String) -> Unit
 ) {
@@ -266,7 +271,8 @@ private fun HomeContent(
         verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
     ) {
         item(key = "indian_mood_hub") {
-            IndianMoodHub(
+            ConnectedIndianMoodHub(
+                audioPlayerQueue = audioPlayerQueue,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
