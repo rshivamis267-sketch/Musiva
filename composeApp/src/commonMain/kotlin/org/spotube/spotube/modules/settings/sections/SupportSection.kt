@@ -20,34 +20,39 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.spotube.spotube.modules.support.SupportScreen
 
-// SettingsScreen.kt aur SettingsSidebarLayout.kt ke LazyListScope.supportSection() call ke liye
 fun LazyListScope.supportSection(
+    settings: Any? = null,
+    settingsViewModel: Any? = null,
+    includeHeader: Boolean = true,
     onOpenSupport: (() -> Unit)? = null,
 ) {
     item(key = "support_section") {
-        SupportSection()
+        SupportSection(includeHeader = includeHeader)
     }
 }
 
 @Composable
 fun SupportSection(
     modifier: Modifier = Modifier,
+    includeHeader: Boolean = true,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
     ) {
-        BasicText(
-            text = "SUPPORT & REVIEWS",
-            style = TextStyle(
-                color = Color(0xFF8E8E93),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.6.sp
-            ),
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        )
+        if (includeHeader) {
+            BasicText(
+                text = "SUPPORT & REVIEWS",
+                style = TextStyle(
+                    color = Color(0xFF8E8E93),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.6.sp
+                ),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            )
+        }
 
         Box(
             modifier = Modifier
