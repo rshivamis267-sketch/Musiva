@@ -1,39 +1,27 @@
 /*
-- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+ * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
-- This program is free software: you can redistribute it and/or modify
-- it under the terms of the GNU Affero General Public License as published by
-- the Free Software Foundation, either version 3 of the License, or
-- (at your option) any later version.
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
  *
-- This program is distributed in the hope that it will be useful,
-- but WITHOUT ANY WARRANTY; without even the implied warranty of
-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-- GNU Affero General Public License for more details.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
  *
-- You should have received a copy of the GNU Affero General Public License
-- along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,21 +29,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.NavDisplay
 import org.spotube.spotube.core.DebugConfig
@@ -105,10 +80,8 @@ import kotlin.time.Clock
 import org.koin.compose.koinInject
 import org.koin.compose.navigation3.koinEntryProvider
 import org.koin.core.annotation.KoinExperimentalAPI
-import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.StringResource
 import spotube.composeapp.generated.resources.Res
-import spotube.composeapp.generated.resources.cookie_regular
 import spotube.composeapp.generated.resources.jam_screen_title
 import spotube.composeapp.generated.resources.library_tab_albums
 import spotube.composeapp.generated.resources.library_tab_artists
@@ -142,320 +115,4 @@ private val tabs = listOf<NavigationItem>(
 val sidebarTabs = tabs + listOf(
     NavigationItem.Group(
         Res.string.library_toolbar_compact_title,
-        items = listOf(
-            NavigationItem.Tab(
-                Res.string.library_tab_playlists,
-                Iconsax.IconsaxMusicDashboard,
-                Routes.Library,
-                LibraryTab.Playlists
-            ),
-            NavigationItem.Tab(Res.string.library_tab_albums, Iconsax.IconsaxCd, Routes.Library, LibraryTab.Albums),
-            NavigationItem.Tab(Res.string.library_tab_artists, Iconsax.User, Routes.Library, LibraryTab.Artists)
-        )
-    ),
-    NavigationItem.Group(
-        Res.string.nav_group_on_device,
-        items = listOf(
-            NavigationItem.Tab(
-                Res.string.library_tab_local_tracks,
-                Iconsax.IconsaxMusicLibrary,
-                Routes.Library,
-                LibraryTab.LocalTracks
-            ),
-            NavigationItem.Tab(
-                Res.string.library_tab_downloads,
-                Iconsax.IconsaxDirectboxReceive,
-                Routes.Library,
-                LibraryTab.Downloads
-            )
-        )
-    ),
-    NavigationItem.Group(
-        Res.string.nav_group_connect,
-        items = listOf(
-            NavigationItem.Tab(Res.string.nav_devices, Iconsax.IconsaxMirrorScreenRegular, Routes.Devices),
-            NavigationItem.Tab(Res.string.jam_screen_title, Iconsax.IconsaxSoundTwotone, Routes.Jam)
-        )
-    )
-)
-val bottombarTabs = tabs + listOf(
-    NavigationItem.Tab<Any>(Res.string.library_toolbar_compact_title, Iconsax.IconsaxMusicLibrary, Routes.Library),
-    NavigationItem.Tab(Res.string.settings_screen_title, Iconsax.IconsaxSetting2, Routes.Settings)
-)
-
-@OptIn(KoinExperimentalAPI::class)
-@Composable
-fun App(
-    content: @Composable () -> Unit = {}
-) {
-    val settingsRepository: SettingsRepository = koinInject<SettingsRepository>()
-    val userSettings by settingsRepository.userSettings.collectAsStateWithLifecycle(initialValue = UserSettings())
-    val precompiledTheme by koinInject<org.spotube.spotube.core.ui.theming.engine.ThemeRuntime>().precompiled.collectAsStateWithLifecycle()
-    val themeContext = if (precompiledTheme.needsLiveContext) {
-        koinInject<org.spotube.spotube.core.ui.theming.engine.ThemeContextService>().context.collectAsStateWithLifecycle().value
-    } else {
-        emptyMap()
-    }
-    val appUpdateService: AppUpdateService = koinInject()
-    val pluginUpdateService: PluginUpdateService = koinInject()
-    val themeUpdateService: ThemeUpdateService = koinInject()
-    val availableThemeUpdate by themeUpdateService.prompt.collectAsStateWithLifecycle()
-    val availableAppUpdate by appUpdateService.availableUpdate.collectAsStateWithLifecycle()
-    val availablePluginUpdate by pluginUpdateService.availableUpdate.collectAsStateWithLifecycle()
-    val pluginPermissionReview by pluginUpdateService.permissionReview.collectAsStateWithLifecycle()
-
-    val welcomeRepository: WelcomeRepository = koinInject()
-    val showOnboarding by welcomeRepository.shouldShowOnboarding.collectAsStateWithLifecycle()
-    val pluginTutorialController: PluginTutorialController = koinInject()
-
-    var showSupportDialog by remember { mutableStateOf(false) }
-    var supportDialogIsReminder by remember { mutableStateOf(false) }
-
-    LaunchedEffect(showOnboarding) {
-        if (showOnboarding) return@LaunchedEffect
-        val current = settingsRepository.getCurrentSettings()
-        val now = Clock.System.now().toEpochMilliseconds()
-        if (DebugConfig.FORCE_SUPPORT_REMINDER) {
-            supportDialogIsReminder = true
-            showSupportDialog = true
-            settingsRepository.updateSettings(
-                current.copy(lastSupportReminderEpochMs = now))
-            return@LaunchedEffect
-        }
-        if (!current.supportRemindersEnabled) return@LaunchedEffect
-        val last = current.lastSupportReminderEpochMs
-        if (last == 0L) {
-            settingsRepository.updateSettings(
-                current.copy(lastSupportReminderEpochMs = now))
-        } else if (now - last >= SupportReminderIntervalMillis) {
-            supportDialogIsReminder = true
-            showSupportDialog = true
-            settingsRepository.updateSettings(
-                current.copy(lastSupportReminderEpochMs = now))
-        }
-    }
-
-    val startRoute = if (showOnboarding) Routes.Welcome else Routes.Home
-
-    val navigationState = rememberNavigationState(
-        startRoute = startRoute, topLevelRoutes = TOP_LEVEL_ROUTES
-    )
-    val navigator = remember(navigationState) {
-        Navigator(navigationState)
-    }
-
-    AppLocaleProvider(userSettings.language) {
-        SpotubeTheme(settings = userSettings, precompiled = precompiledTheme, liveContext = themeContext) {
-            MusivaSecurityAndWatermarkWrapper {
-                CompositionLocalProvider(
-                    LocalSupportPrompt provides {
-                        supportDialogIsReminder = false
-                        showSupportDialog = true
-                    },
-                    LocalPluginTutorialController provides pluginTutorialController,
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        val currentRoute =
-                            navigationState.backStacks[navigationState.topLevelRoute]?.last()
-                        LaunchedEffect(currentRoute) {
-                            pluginTutorialController.onRouteChanged(currentRoute as? Routes)
-                        }
-
-                        Box(Modifier.fillMaxSize()) {
-                            AppShell(navigator, navigationState) {
-                                SharedTransitionLayout {
-                                    CompositionLocalProvider(
-                                        LocalSharedTransitionScope provides this@SharedTransitionLayout
-                                    ) {
-                                        Column {
-                                            NavDisplay(
-                                                modifier = Modifier.fillMaxSize(),
-                                                onBack = navigator::pop,
-                                                entries = navigationState.toEntries(koinEntryProvider()),
-                                                transitionSpec = navPushTransitionSpec,
-                                                popTransitionSpec = navPopTransitionSpec,
-                                                predictivePopTransitionSpec = navPredictivePopTransitionSpec
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            when (currentRoute) {
-                                Routes.WebView -> WebViewScreen(koinInject())
-                                else -> {}
-                            }
-                        }
-                    }
-                    content()
-                    PluginTutorialOverlay(pluginTutorialController)
-                    availableAppUpdate?.let { update ->
-                        AppUpdateDialog(
-                            update = update,
-                            onDismiss = appUpdateService::dismissUpdate,
-                            onIgnore = appUpdateService::ignoreUpdate,
-                            onUpdate = {
-                                runCatching { openUrlInBrowser("https://spotube.org/downloads/") }
-                                appUpdateService.dismissUpdate()
-                            })
-                    }
-                    availablePluginUpdate?.let { update ->
-                        PluginUpdateDialog(
-                            update = update,
-                            onDismiss = pluginUpdateService::dismissUpdate,
-                            onIgnore = pluginUpdateService::ignoreUpdate,
-                            onUpdate = pluginUpdateService::installUpdate)
-                    }
-                    availableThemeUpdate?.let { update ->
-                        ThemeUpdateDialog(
-                            update = update,
-                            onDismiss = themeUpdateService::dismissPrompt,
-                            onIgnore = themeUpdateService::ignorePrompt,
-                            onUpdate = themeUpdateService::installPrompt)
-                    }
-                    pluginPermissionReview?.let { review ->
-                        PluginPermissionDialog(
-                            pluginInfo = review.pending.entry,
-                            title = review.pending.title,
-                            message = review.errorMessage ?: review.pending.message,
-                            confirmLabel = review.pending.confirmLabel?.takeIf { review.canConfirm },
-                            existingPlugin = review.pending.existingEntry,
-                            permissions = review.pending.permissions,
-                            logoPath = review.logoPath,
-                            onConfirm = if (review.canConfirm) pluginUpdateService::confirmPermissionReview else null,
-                            isConfirming = review.isInstalling,
-                            onDismiss = pluginUpdateService::dismissPermissionReview)
-                    }
-                    SupportDialog(
-                        visible = showSupportDialog,
-                        onDismissRequest = { showSupportDialog = false },
-                        isReminder = supportDialogIsReminder)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun MusivaSecurityAndWatermarkWrapper(
-    content: @Composable () -> Unit
-) {
-    var isUnlocked by remember { mutableStateOf(false) }
-    var pinInput by remember { mutableStateOf("") }
-    var showError by remember { mutableStateOf(false) }
-    val defaultPin = "9211"
-    val handwritingFont = FontFamily(Font(Res.font.cookie_regular))
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (!isUnlocked) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                BasicText(
-                    text = "Musiva",
-                    style = TextStyle(
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                BasicText(
-                    text = "Enter 4-Digit PIN",
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        color = Color.LightGray
-                    )
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                BasicTextField(
-                    value = pinInput,
-                    onValueChange = { value: String ->
-                        if (value.length <= 4 && value.all { ch -> ch.isDigit() }) {
-                            pinInput = value
-                            showError = false
-                            if (value == defaultPin) {
-                                isUnlocked = true
-                            } else if (value.length == 4) {
-                                showError = true
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    cursorBrush = SolidColor(Color.White),
-                    textStyle = TextStyle(
-                        color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        letterSpacing = 8.sp
-                    ),
-                    decorationBox = { innerTextField ->
-                        Box(
-                            modifier = Modifier
-                                .width(200.dp)
-                                .border(1.5.dp, Color.White, RoundedCornerShape(12.dp))
-                                .padding(vertical = 14.dp, horizontal = 16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (pinInput.isEmpty()) {
-                                BasicText(
-                                    text = "••••",
-                                    style = TextStyle(
-                                        color = Color.Gray,
-                                        fontSize = 24.sp,
-                                        letterSpacing = 8.sp
-                                    )
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
-                )
-                if (showError) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    BasicText(
-                        text = "Galat PIN! Dobara koshish karein.",
-                        style = TextStyle(
-                            color = Color.Red,
-                            fontSize = 14.sp
-                        )
-                    )
-                }
-            }
-        } else {
-            content()
-        }
-
-        // Top-Center Stylish Red Handwriting Watermark
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(top = 10.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            BasicText(
-                text = "Shiva9211",
-                style = TextStyle(
-                    color = Color(0xFFFF1744),
-                    fontSize = 26.sp,
-                    fontFamily = handwritingFont,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp,
-                    shadow = Shadow(
-                        color = Color(0xFFFF1744).copy(alpha = 0.75f),
-                        offset = Offset(0f, 2f),
-                        blurRadius = 10f
-                    )
-                )
-            )
-        }
-    }
-}
+        items
