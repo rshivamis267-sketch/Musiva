@@ -1,23 +1,10 @@
 package org.spotube.spotube.modules.discovery
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
-
-fun IndianCuratedSong.toMoodQueueEntry(
-    fallbackUrl: String = "musiva://mood/${this.category.name.lowercase()}/${this.id}",
-): QueueEntry.LocalTrack {
-    return QueueEntry.LocalTrack(
-        url = fallbackUrl,
-        name = this.title,
-        artists = listOf(this.artist),
-        album = this.ragaOrMood,
-        duration = 0L,
-    )
-}
 
 @Composable
 fun ConnectedIndianMoodHub(
@@ -26,30 +13,47 @@ fun ConnectedIndianMoodHub(
     songs: List<IndianCuratedSong> = indianTopAndHiddenGems,
 ) {
     val scope = rememberCoroutineScope()
+    val existingQueue by audioPlayerQueue.queueFlow.collectAsState()
+    var statusText by remember { mutableStateOf<String?>(null) }
 
     IndianMoodHub(
         modifier = modifier,
         songs = songs,
+        statusMessage = statusText,
         onSelectSong = { selectedSong ->
-            scope.launch {
-                val currentMoodList = getMoodPriorityList(
-                    mood = selectedSong.category,
-                    songs = songs,
-                )
-                val targetList = if (currentMoodList.any { it.id == selectedSong.id }) {
-                    currentMoodList
-                } else {
-                    listOf(selectedSong) + currentMoodList
+            val currentMoodList = getMoodPriorityList(
+                mood = selectedSong.category,
+                songs = songs,
+            )
+            val orderedSongs = if (currentMoodList.any { it.id == selectedSong.id }) {
+                currentMoodList
+            } else {
+                listOf(selectedSong) + currentMoodList
+            }
+
+            val streamingEntries: List<QueueEntry.StreamingTrack> = existingQueue
+                .filterIsInstance<QueueEntry.StreamingTrack>()
+
+            val matchedEntries: List<QueueEntry> = orderedSongs.mapNotNull { candidate ->
+                val needle = candidate.title.lowercase()
+                streamingEntries.firstOrNull { entry ->
+                    entry.track.title.lowercase().contains(needle) ||
+                        needle.contains(entry.track.title.lowercase())
                 }
+            }.distinctBy { (it as QueueEntry.StreamingTrack).track.id }
 
-                val startIdx = targetList.indexOfFirst { it.id == selectedSong.id }.coerceAtLeast(0)
-                val queueEntries: List<QueueEntry> = targetList.map { it.toMoodQueueEntry() }
-
-                audioPlayerQueue.load(
-                    entries = queueEntries,
-                    autoPlay = true,
-                    startPosition = startIdx,
-                )
+            if (matchedEntries.isNotEmpty()) {
+                val chosenEntry = matchedEntries.first() as QueueEntry.StreamingTrack
+                statusText = "Playing from queue: ${chosenEntry.track.title}"
+                scope.launch {
+                    audioPlayerQueue.load(
+                        entries = matchedEntries,
+                        autoPlay = true,
+                        startPosition = 0,
+                    )
+                }
+            } else {
+                statusText = "Selected: ${selectedSong.title} (${selectedSong.tag}) — Connect a live track source to stream."
             }
         }
     )
