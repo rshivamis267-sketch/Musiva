@@ -23,6 +23,12 @@ class MusivaAudioEngine(private val context: Context, private val audioSessionId
     var isBitPerfectEnabled: Boolean = false
         private set
 
+    var isSpatialAudioEnabled: Boolean = false
+        private set
+
+    var currentSpatialMode: String = "MEDIUM"
+        private set
+
     fun initEngine() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val config = DynamicsProcessing.Config.Builder(
@@ -111,31 +117,83 @@ class MusivaAudioEngine(private val context: Context, private val audioSessionId
         dynamics?.setPostEqAllChannelsTo(postEq)
     }
 
-    // Virtual 3D Spatial Audio (LIGHT / MEDIUM / HALL)
+    // Virtual 3D Spatial Audio (LIGHT / MEDIUM / HALL) + Earbud Crossfeed Balance
     fun setSpatialAudio(enabled: Boolean, mode: String) {
-        if (isBitPerfectEnabled) return
+        val normalizedMode = mode.uppercase()
+        currentSpatialMode = normalizedMode
+
+        if (isBitPerfectEnabled) {
+            isSpatialAudioEnabled = false
+            virtualizer?.enabled = false
+            reverb?.enabled = false
+            return
+        }
+
+        isSpatialAudioEnabled = enabled
         virtualizer?.enabled = enabled
         reverb?.enabled = enabled
-        if (!enabled) return
 
-        val strength: Short = when (mode) {
-            "LIGHT" -> 350
-            "MEDIUM" -> 650
-            "HALL" -> 950
-            else -> 500
+        if (!enabled) {
+            resetSpatialPostEq()
+            return
         }
-        virtualizer?.setStrength(strength)
-        reverb?.preset = when (mode) {
+
+        val strength: Short = when (normalizedMode) {
+            "LIGHT" -> 380
+            "MEDIUM" -> 680
+            "HALL" -> 920
+            else -> 600
+        }
+        runCatching { virtualizer?.setStrength(strength) }
+
+        reverb?.preset = when (normalizedMode) {
             "HALL" -> PresetReverb.PRESET_LARGEHALL
             "MEDIUM" -> PresetReverb.PRESET_MEDIUMROOM
             else -> PresetReverb.PRESET_SMALLROOM
         }
+
+        applySpatialCrossfeedPostEq(normalizedMode)
+    }
+
+    private fun applySpatialCrossfeedPostEq(mode: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val postEq = dynamics?.getPostEqByChannelIndex(0) ?: return
+        when (mode) {
+            "LIGHT" -> {
+                postEq.getBand(0).gain = 0.6f
+                postEq.getBand(7).gain = 0.8f
+                postEq.getBand(8).gain = 1.0f
+            }
+            "MEDIUM" -> {
+                postEq.getBand(0).gain = 1.0f
+                postEq.getBand(7).gain = 1.2f
+                postEq.getBand(8).gain = 1.6f
+            }
+            "HALL" -> {
+                postEq.getBand(0).gain = 1.2f
+                postEq.getBand(3).gain = -1.0f
+                postEq.getBand(7).gain = 1.5f
+                postEq.getBand(8).gain = 2.0f
+            }
+            else -> resetSpatialPostEq()
+        }
+        dynamics?.setPostEqAllChannelsTo(postEq)
+    }
+
+    private fun resetSpatialPostEq() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val postEq = dynamics?.getPostEqByChannelIndex(0) ?: return
+        for (i in 0 until postEq.bandCount) {
+            postEq.getBand(i).gain = 0.0f
+        }
+        dynamics?.setPostEqAllChannelsTo(postEq)
     }
 
     // Bit-Perfect 24-bit/192kHz USB DAC Bypass (Android 14+)
     fun setBitPerfectMode(enabled: Boolean): Boolean {
         isBitPerfectEnabled = enabled
         if (enabled) {
+            isSpatialAudioEnabled = false
             dynamics?.enabled = false
             virtualizer?.enabled = false
             reverb?.enabled = false
