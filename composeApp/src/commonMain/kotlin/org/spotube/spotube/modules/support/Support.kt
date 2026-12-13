@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.BasicText
 import org.jetbrains.compose.resources.painterResource
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxGlobe
@@ -31,15 +31,24 @@ import org.spotube.spotube.resources.iconsax.IconsaxHeart
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.musiva_qr
 
-// Jab ready ho tab yahan apni asli UPI ID aur Website link daal dena
+// Jab aapki UPI ID aur Website final ho jaye, bas in 3 lines ko badal dena:
 private const val MUSIVA_UPI_ID = "yourupi@upi"
 private const val MUSIVA_WEBSITE_URL = "https://musiva.app"
+private const val MUSIVA_REVIEW_URL = "https://musiva.app"
+
+// Apple-style clean color palette
+private val AppleCardBg = Color(0xFF1C1C1E)
+private val AppleSecondaryBg = Color(0xFF2C2C2E)
+private val AppleDivider = Color(0xFF38383A)
+private val AppleAccentBlue = Color(0xFF0A84FF)
+private val AppleTextPrimary = Color(0xFFFFFFFF)
+private val AppleTextSecondary = Color(0xFF8E8E93)
 
 data class DonationOption(
     val title: String,
     val url: String,
     val icon: ImageVector,
-    val color: Color = Color(0xFF6C63FF),
+    val color: Color = AppleAccentBlue,
 )
 
 val donationOptions = listOf(
@@ -47,17 +56,16 @@ val donationOptions = listOf(
         title = "Support Musiva via UPI",
         url = "upi://pay?pa=$MUSIVA_UPI_ID&pn=Musiva&cu=INR",
         icon = Iconsax.IconsaxHeart,
-        color = Color(0xFFE91E63)
+        color = AppleAccentBlue
     ),
     DonationOption(
-        title = "Official Website",
+        title = "Official Website & Review",
         url = MUSIVA_WEBSITE_URL,
         icon = Iconsax.IconsaxGlobe,
-        color = Color(0xFF2196F3)
+        color = AppleAccentBlue
     )
 )
 
-// AppSidebar.kt ke error ko khatam karne ke liye SupportPromptState aur LocalSupportPrompt
 class SupportPromptState {
     var isOpen by mutableStateOf(false)
         private set
@@ -81,7 +89,7 @@ fun SupportPromptDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.75f))
+            .background(Color.Black.copy(alpha = 0.80f))
             .clickable { state.closeSupport() }
             .padding(20.dp),
         contentAlignment = Alignment.Center
@@ -89,10 +97,11 @@ fun SupportPromptDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF18181B))
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF121212))
+                .border(0.5.dp, AppleDivider, RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {}
-                .padding(16.dp)
+                .padding(8.dp)
         ) {
             SupportScreen(modifier = Modifier.fillMaxWidth())
         }
@@ -110,44 +119,54 @@ fun SupportScreen(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        BasicText(
-            text = "Support Musiva",
-            style = TextStyle(
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+        // Minimal Header
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            BasicText(
+                text = "Musiva",
+                style = TextStyle(
+                    color = AppleTextPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.5).sp,
+                    textAlign = TextAlign.Center
+                )
             )
-        )
 
-        BasicText(
-            text = "Musiva ko support karne ke liye neeche diye gaye UPI QR code ko scan karein ya hamari official website par visit karein.",
-            style = TextStyle(
-                color = Color(0xFFA1A1AA),
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center
+            BasicText(
+                text = "Simple, ad-free music built independently.\nScan the QR code to support or share your review online.",
+                style = TextStyle(
+                    color = AppleTextSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center
+                )
             )
-        )
+        }
 
+        // Clean Apple-style QR Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF27272A))
-                .padding(20.dp),
+                .clip(RoundedCornerShape(18.dp))
+                .background(AppleCardBg)
+                .border(0.5.dp, AppleDivider, RoundedCornerShape(18.dp))
+                .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(210.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(200.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(Color.White)
-                    .padding(8.dp),
+                    .padding(10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -159,45 +178,48 @@ fun SupportScreen(
             }
 
             BasicText(
-                text = "UPI ID: $MUSIVA_UPI_ID",
+                text = MUSIVA_UPI_ID,
                 style = TextStyle(
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    color = AppleTextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.2.sp
                 )
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Copy UPI ID Button (Subtle Apple Pill)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0xFF52525B), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AppleSecondaryBg)
                         .clickable {
                             clipboardManager.setText(AnnotatedString(MUSIVA_UPI_ID))
                             copied = true
                         }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 13.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
-                        text = if (copied) "Copied!" else "Copy UPI ID",
+                        text = if (copied) "Copied" else "Copy UPI",
                         style = TextStyle(
-                            color = Color.White,
+                            color = AppleTextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
                     )
                 }
 
+                // Pay via UPI Button (Clean Primary Accent)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1DB954))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AppleAccentBlue)
                         .clickable {
                             runCatching {
                                 uriHandler.openUri(
@@ -205,40 +227,93 @@ fun SupportScreen(
                                 )
                             }
                         }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 13.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
                         text = "Pay via UPI",
                         style = TextStyle(
-                            color = Color.Black,
+                            color = AppleTextPrimary,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     )
                 }
             }
         }
 
-        Box(
+        // Grouped Action Buttons (Review + Official Website)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF3F3F46))
-                .clickable {
-                    runCatching { uriHandler.openUri(MUSIVA_WEBSITE_URL) }
-                }
-                .padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center
+                .clip(RoundedCornerShape(16.dp))
+                .background(AppleCardBg)
+                .border(0.5.dp, AppleDivider, RoundedCornerShape(16.dp))
         ) {
-            BasicText(
-                text = "Visit Official Website",
-                style = TextStyle(
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+            // 1. Write a Review Button (Opens Official Website)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        runCatching { uriHandler.openUri(MUSIVA_REVIEW_URL) }
+                    }
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                BasicText(
+                    text = "Write a Review",
+                    style = TextStyle(
+                        color = AppleAccentBlue,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 )
+                BasicText(
+                    text = "›",
+                    style = TextStyle(
+                        color = AppleTextSecondary,
+                        fontSize = 18.sp
+                    )
+                )
+            }
+
+            // Thin Apple-style Hairline Divider
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp)
+                    .height(0.5.dp)
+                    .background(AppleDivider)
             )
+
+            // 2. Official Website & Support Button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        runCatching { uriHandler.openUri(MUSIVA_WEBSITE_URL) }
+                    }
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                BasicText(
+                    text = "Official Website & Support",
+                    style = TextStyle(
+                        color = AppleAccentBlue,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+                BasicText(
+                    text = "›",
+                    style = TextStyle(
+                        color = AppleTextSecondary,
+                        fontSize = 18.sp
+                    )
+                )
+            }
         }
     }
 }
