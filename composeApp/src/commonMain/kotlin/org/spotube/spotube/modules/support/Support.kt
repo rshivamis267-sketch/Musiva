@@ -36,7 +36,6 @@ private const val MUSIVA_UPI_ID = "yourupi@upi"
 private const val MUSIVA_WEBSITE_URL = "https://musiva.app"
 private const val MUSIVA_REVIEW_URL = "https://musiva.app"
 
-// App.kt / Settings ke Unresolved reference 'SupportReminderIntervalMillis' error ko khatam karne ke liye
 const val SupportReminderIntervalMillis: Long = 30L * 24L * 60L * 60L * 1000L
 
 // Apple-style clean color palette
@@ -84,8 +83,10 @@ class SupportPromptState {
 
 val LocalSupportPrompt = staticCompositionLocalOf { SupportPromptState() }
 
+// App.kt ke SupportDialog { ... } call se match karne ke liye onDismissRequest lambda pehle rakha gaya hai
 @Composable
 fun SupportDialog(
+    onDismissRequest: () -> Unit = {},
     state: SupportPromptState = LocalSupportPrompt.current,
 ) {
     if (!state.isOpen) return
@@ -93,7 +94,10 @@ fun SupportDialog(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.80f))
-            .clickable { state.closeSupport() }
+            .clickable {
+                state.closeSupport()
+                onDismissRequest()
+            }
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
