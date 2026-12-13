@@ -34,12 +34,19 @@ jobs:
 
       - name: Rename Spotube to Musiva in UI texts
         run: |
+          ICON_SRC=""
           if [ -f "musiva_icon.png" ]; then
-            find composeApp/src/androidMain/res -name "ic_launcher*.png" -exec cp -f musiva_icon.png {} \;
-            find composeApp/src/androidMain/res -name "ic_stat_spotube.png" -exec cp -f musiva_icon.png {} \;
-            cp -f musiva_icon.png composeApp/src/androidMain/ic_launcher-playstore.png
-            cp -f musiva_icon.png composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
-            find assets/branding -name "spotube*.png" -exec cp -f musiva_icon.png {} \;
+            ICON_SRC="musiva_icon.png"
+          elif [ -f "assets/branding/musiva_icon.png" ]; then
+            ICON_SRC="assets/branding/musiva_icon.png"
+          fi
+          if [ -n "$ICON_SRC" ]; then
+            find composeApp/src/androidMain/res -name "ic_launcher*.png" -exec cp -f "$ICON_SRC" {} \;
+            find composeApp/src/androidMain/res -name "ic_stat_spotube.png" -exec cp -f "$ICON_SRC" {} \;
+            cp -f "$ICON_SRC" composeApp/src/androidMain/ic_launcher-playstore.png
+            cp -f "$ICON_SRC" composeApp/src/commonMain/composeResources/drawable/spotube_logo.png
+            find assets/branding -name "spotube*.png" -exec cp -f "$ICON_SRC" {} \;
+            echo "Copied $ICON_SRC to all launcher icons!"
           fi
           if [ -f "assets/images/musiva_qr.png" ]; then
             cp -f assets/images/musiva_qr.png composeApp/src/commonMain/composeResources/drawable/musiva_qr.png
