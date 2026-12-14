@@ -55,7 +55,8 @@ class DeviceAudioPlayerQueue(
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    private val entryByMediaUrl = MutableStateFlow>(emptyMap())
+    private val emptyUrlMap: Map<String, QueueEntry> = emptyMap()
+    private val entryByMediaUrl = MutableStateFlow(emptyUrlMap)
     private val currentCollectionEntryState = MutableStateFlow<QueueCollectionEntry?>(null)
     private val collectionHistoryState = MutableStateFlow<List<QueueCollectionEntry>>(emptyList())
 
@@ -352,14 +353,12 @@ class DeviceAudioPlayerQueue(
         }
 
         try {
-            // 1. Pehle plugin ka native recommendations try karo
             var recommendations = runCatching {
                 metadataService.use {
                     metadataTrackAPI.recommendationsBasedOnTracks(seedTrackIds, limit = 20)
                 }
             }.getOrDefault(emptyList())
 
-            // 2. Agar plugin empty de ya fail ho (jaise JioSaavn), toh Artist/Title search fallback chalao
             if (recommendations.isEmpty()) {
                 val primaryArtist = lastTrack.artists.firstOrNull()?.name?.trim().orEmpty()
                 val fallbackQuery = if (primaryArtist.isNotBlank()) primaryArtist else lastTrack.title
