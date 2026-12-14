@@ -5,73 +5,52 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.tanh
 
-/**
- * Musiva Premium 3D Spatial & Audiophile Mastering Processor
- * - Mid-Side Stereo Widening (Vocals center me clear, instruments 3D wide)
- * - Binaural Crossfeed + Micro-ITD (Headphone/Earbud ke bahar soundstage)
- * - Sub-Bass Punch + Air Exciter
- * - Analog Soft-Clipper (Tez awaaz par zero distortion)
- */
 @UnstableApi
 class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
-
-    enum class SpatialMode(
-        val stereoWidth: Float,
-        val crossfeed: Float,
-        val delayMs: Float,
-        val subBassDrive: Float,
-        val airBoost: Float
-    ) {
-        OFF(1.0f, 0.0f, 0.0f, 0.0f, 0.0f),
-        STUDIO_3D(1.35f, 0.14f, 0.28f, 0.18f, 0.15f),     // Best for daily listening & vocals
-        IMMERSIVE_PRO(1.65f, 0.22f, 0.45f, 0.25f, 0.22f), // "Kho jaane wala" 3D surround
-        CONCERT_HALL(1.85f, 0.28f, 0.65f, 0.20f, 0.18f)   // Wide live feel
-    }
-
-    @Volatile
-    var mode: SpatialMode = SpatialMode.IMMERSIVE_PRO
 
     @Volatile
     var isHighVolumeProtectionEnabled: Boolean = true
 
     private var sampleRate = 44100
-    private var delayBufferL = FloatArray(128)
-    private var delayBufferR = FloatArray(128)
-    private var delayIndex = 0
-    private var delaySamples = 18
+    private var encoding = C.ENCODING_PCM_16BIT
 
-    // Simple 1-pole filter states for Crossfeed low-pass & Bass/Air separation
-    private var lpCrossL = 0f
-    private var lpCrossR = 0f
-    private var subL = 0f
-    private var subR = 0f
+    // 40ms ring buffer for real 3D Early Reflections + Binaural Crossfeed
+    private var ringL = FloatArray(2048)
+    private var ringR = FloatArray(2048)
+    private var writePos = 0
+
+    // Filter states
+    private var bassL = 0f
+    private var bassR = 0f
+    private var lpRefL = 0f
+    private var lpRefR = 0f
     private var airPrevL = 0f
     private var airPrevR = 0f
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        // Stereo 16-bit PCM support (ExoPlayer ka standard Android output)
-        if (inputAudioFormat.channelCount != 2 || inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
+        val isSupportedEncoding = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
+            inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        if (inputAudioFormat.channelCount != 2 || !isSupportedEncoding) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
         sampleRate = inputAudioFormat.sampleRate
-        val maxDelay = (sampleRate * 0.005f).toInt().coerceAtLeast(64)
-        delayBufferL = FloatArray(maxDelay)
-        delayBufferR = FloatArray(maxDelay)
-        delayIndex = 0
+        encoding = inputAudioFormat.encoding
+
+        val bufferSize = ((sampleRate * 0.050f).toInt()).coerceAtLeast(2048)
+        ringL = FloatArray(bufferSize)
+        ringR = FloatArray(bufferSize)
+        writePos = 0
         return inputAudioFormat
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val currentMode = mode
+        val mode = MusivaSpatialSettings.currentMode
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
 
-        if (currentMode == SpatialMode.OFF && !isHighVolumeProtectionEnabled) {
+        if (mode == SpatialAudioMode.OFF && !isHighVolumeProtectionEnabled) {
             val out = replaceOutputBuffer(remaining)
             out.put(inputBuffer)
             out.flip()
@@ -79,97 +58,127 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
         }
 
         val out = replaceOutputBuffer(remaining)
-        delaySamples = ((sampleRate * currentMode.delayMs) / 1000f).toInt()
-            .coerceIn(1, delayBufferL.size - 1)
+        val bufSize = ringL.size
 
-        val width = currentMode.stereoWidth
-        val crossfeed = currentMode.crossfeed
-        val subDrive = currentMode.subBassDrive
-        val airGain = currentMode.airBoost
+        // Mode parameters (Strong, unmistakable 3D spatial tuning)
+        val stereoWidth: Float
+        val reflectionMix: Float
+        val subBassDrive: Float
+        val airBoost: Float
+        val d1Ms: Float
+        val d2Ms: Float
 
-        // Filter coefficients
-        val crossAlpha = 0.12f  // ~700Hz warm crossfeed
-        val subAlpha = 0.025f   // ~120Hz sub-bass isolation
-
-        while (inputBuffer.remaining() >= 4) {
-            // 16-bit PCM -> Float (-1.0 to 1.0)
-            var left = inputBuffer.short / 32768.0f
-            var right = inputBuffer.short / 32768.0f
-
-            // 1. Mid-Side 3D Widening (Vocals intact, instruments wide)
-            val mid = (left + right) * 0.5f
-            val side = (left - right) * 0.5f * width
-            left = mid + side
-            right = mid - side
-
-            // 2. Binaural Crossfeed + Micro-ITD (3D Spatial feel)
-            delayBufferL[delayIndex] = left
-            delayBufferR[delayIndex] = right
-            val readIndex = (delayIndex - delaySamples + delayBufferL.size) % delayBufferL.size
-
-            val delayedL = delayBufferL[readIndex]
-            val delayedR = delayBufferR[readIndex]
-            delayIndex = (delayIndex + 1) % delayBufferL.size
-
-            // Warm low-pass on crossfeed (real human ears hear crossfeed warmer)
-            lpCrossL += crossAlpha * (delayedR - lpCrossL)
-            lpCrossR += crossAlpha * (delayedL - lpCrossR)
-
-            left = left * (1.0f - crossfeed * 0.45f) + lpCrossL * crossfeed
-            right = right * (1.0f - crossfeed * 0.45f) + lpCrossR * crossfeed
-
-            // 3. Psychoacoustic Sub-Bass Harmonic Punch (Deep bass bina phate)
-            if (subDrive > 0f) {
-                subL += subAlpha * (left - subL)
-                subR += subAlpha * (right - subR)
-                left += tanh((subL * 2.2f).toDouble()).toFloat() * subDrive
-                right += tanh((subR * 2.2f).toDouble()).toFloat() * subDrive
+        when (mode) {
+            SpatialAudioMode.OFF -> {
+                stereoWidth = 1.0f; reflectionMix = 0.0f; subBassDrive = 0.0f; airBoost = 0.0f; d1Ms = 1f; d2Ms = 1f
             }
+            SpatialAudioMode.STUDIO_3D -> {
+                stereoWidth = 1.65f; reflectionMix = 0.16f; subBassDrive = 0.18f; airBoost = 0.20f; d1Ms = 9.5f; d2Ms = 15.2f
+            }
+            SpatialAudioMode.IMMERSIVE_PRO -> {
+                stereoWidth = 2.25f; reflectionMix = 0.26f; subBassDrive = 0.24f; airBoost = 0.28f; d1Ms = 13.0f; d2Ms = 21.5f
+            }
+            SpatialAudioMode.CONCERT_HALL -> {
+                stereoWidth = 2.60f; reflectionMix = 0.36f; subBassDrive = 0.20f; airBoost = 0.24f; d1Ms = 18.5f; d2Ms = 29.0f
+            }
+        }
 
-            // 4. High-Frequency Air & Sparkle (Crystal clear detail)
-            if (airGain > 0f) {
-                val highL = left - airPrevL
-                val highR = right - airPrevR
+        val delay1 = ((sampleRate * d1Ms) / 1000f).toInt().coerceIn(1, bufSize - 2)
+        val delay2 = ((sampleRate * d2Ms) / 1000f).toInt().coerceIn(1, bufSize - 2)
+        val haasDelay = ((sampleRate * 0.00045f).toInt()).coerceIn(1, bufSize - 2) // 0.45ms ITD
+
+        val bassAlpha = 0.022f // ~110Hz
+        val refDamp = 0.25f    // Warm room reflections (no metallic echo)
+
+        val bytesPerFrame = if (encoding == C.ENCODING_PCM_FLOAT) 8 else 4
+
+        while (inputBuffer.remaining() >= bytesPerFrame) {
+            var left = if (encoding == C.ENCODING_PCM_FLOAT) inputBuffer.float else inputBuffer.short / 32768.0f
+            var right = if (encoding == C.ENCODING_PCM_FLOAT) inputBuffer.float else inputBuffer.short / 32768.0f
+
+            if (mode != SpatialAudioMode.OFF) {
+                // 1. Sub-Bass separation (Bass center me punchy rahega, phatega nahi)
+                bassL += bassAlpha * (left - bassL)
+                bassR += bassAlpha * (right - bassR)
+                val highL = left - bassL
+                val highR = right - bassR
+
+                // 2. Mid-Side 3D Widening sirf Mids/Highs par (Vocals clear, instruments 360° wide)
+                val mid = (highL + highR) * 0.5f
+                val side = (highL - highR) * 0.5f * stereoWidth
+                var procL = mid + side
+                var procR = mid - side
+
+                // 3. Write to 3D Ring Buffer
+                ringL[writePos] = procL
+                ringR[writePos] = procR
+
+                // 4. 3D Early Reflections + Cross-Channel Binaural Depth
+                val idx1 = (writePos - delay1 + bufSize) % bufSize
+                val idx2 = (writePos - delay2 + bufSize) % bufSize
+                val idxHaas = (writePos - haasDelay + bufSize) % bufSize
+
+                // Cross-reflections create out-of-head 3D space
+                val rawRefL = ringR[idx1] * 0.65f - ringL[idx2] * 0.35f
+                val rawRefR = ringL[idx1] * 0.65f - ringR[idx2] * 0.35f
+
+                lpRefL += refDamp * (rawRefL - lpRefL)
+                lpRefR += refDamp * (rawRefR - lpRefR)
+
+                // Subtle Haas on right channel side component for 3D depth
+                procL = procL + (lpRefL * reflectionMix)
+                procR = (procR * 0.85f + ringR[idxHaas] * 0.15f) + (lpRefR * reflectionMix)
+
+                // 5. Recombine with Punchy Mono-Locked Sub-Bass
+                val monoBass = (bassL + bassR) * 0.5f
+                val punchyBass = monoBass + tanh((monoBass * 2.2f).toDouble()).toFloat() * subBassDrive
+
+                left = procL + punchyBass
+                right = procR + punchyBass
+
+                // 6. Crystal Air Exciter
+                val airL = left - airPrevL
+                val airR = right - airPrevR
                 airPrevL = left
                 airPrevR = right
-                left += highL * airGain * 0.35f
-                right += highR * airGain * 0.35f
+                left += airL * airBoost * 0.30f
+                right += airR * airBoost * 0.30f
             }
 
-            // 5. Analog Soft-Clipper (Tez awaaz par speaker/earbuds phatne se bachata hai)
+            // 7. Analog Soft-Clipper (Tez awaaz me zero distortion)
             if (isHighVolumeProtectionEnabled) {
                 left = softLimit(left)
                 right = softLimit(right)
             }
 
-            // Float -> 16-bit PCM
-            val outL = (left.coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
-            val outR = (right.coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
-            out.putShort(outL)
-            out.putShort(outR)
+            if (encoding == C.ENCODING_PCM_FLOAT) {
+                out.putFloat(left.coerceIn(-1.0f, 1.0f))
+                out.putFloat(right.coerceIn(-1.0f, 1.0f))
+            } else {
+                out.putShort((left.coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort())
+                out.putShort((right.coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort())
+            }
+
+            writePos = (writePos + 1) % bufSize
         }
 
         out.flip()
     }
 
-    // Smooth tube-like soft limiting: 0.75 tak bilkul untouched, uske upar smooth compression
     private fun softLimit(x: Float): Float {
-        return if (x > 0.75f || x < -0.75f) {
-            tanh((x * 1.15f).toDouble()).toFloat() * 0.96f
+        return if (x > 0.72f || x < -0.72f) {
+            tanh((x * 1.2f).toDouble()).toFloat() * 0.95f
         } else {
             x
         }
     }
 
     override fun onFlush() {
-        delayBufferL.fill(0f)
-        delayBufferR.fill(0f)
-        delayIndex = 0
-        lpCrossL = 0f
-        lpCrossR = 0f
-        subL = 0f
-        subR = 0f
-        airPrevL = 0f
-        airPrevR = 0f
+        ringL.fill(0f)
+        ringR.fill(0f)
+        writePos = 0
+        bassL = 0f; bassR = 0f
+        lpRefL = 0f; lpRefR = 0f
+        airPrevL = 0f; airPrevR = 0f
     }
 }
