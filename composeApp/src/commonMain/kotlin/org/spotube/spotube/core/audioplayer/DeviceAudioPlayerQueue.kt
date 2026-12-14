@@ -367,7 +367,7 @@ class DeviceAudioPlayerQueue(
 
                 recommendations = runCatching {
                     metadataService.use {
-                        metadataSearchAPI.tracks(fallbackQuery, limit = 20, offset = 0).items
+                        metadataSearchAPI.searchTracks(fallbackQuery).items.map { it.track }
                     }
                 }.getOrDefault(emptyList())
             }
