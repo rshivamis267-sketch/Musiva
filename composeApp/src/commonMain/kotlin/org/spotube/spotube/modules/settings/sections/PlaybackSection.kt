@@ -17,6 +17,7 @@
 
 package org.spotube.spotube.modules.settings.sections
 
+import org.spotube.spotube.core.audioplayer.LuxuryMasteringMode
 import org.spotube.spotube.core.audioplayer.MusivaSpatialSettings
 import org.spotube.spotube.core.audioplayer.SpatialAudioMode
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_MAX_SECONDS
@@ -146,6 +147,20 @@ internal fun LazyListScope.playbackSection(
             if (isEqualizerOpen) {
                 EqualizerSheet(onDismiss = settingsViewModel::dismissEqualizer)
             }
+        }
+        add {
+            val masteringMode by MusivaSpatialSettings.masteringMode.collectAsStateWithLifecycle()
+            SelectionSettingCard(
+                title = "Luxury Sound Mastering",
+                subtitle = "Current: ${masteringMode.label}",
+                icon = { SettingsItemIcon(FeatherIcons.Zap, "Luxury Sound Mastering") },
+                selectedOption = masteringMode,
+                options = LuxuryMasteringMode.entries,
+                optionLabel = { it.label },
+                onOptionSelected = { mode ->
+                    MusivaSpatialSettings.setMasteringMode(mode)
+                }
+            )
         }
         add {
             val spatialMode by MusivaSpatialSettings.mode.collectAsStateWithLifecycle()
