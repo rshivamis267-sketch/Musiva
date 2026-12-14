@@ -187,6 +187,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     @OptIn(UnstableApi::class)
     private val equalizerProcessor = EqualizerAudioProcessor()
 
+    @OptIn(UnstableApi::class)
+    private val spatialProcessor = MusivaSpatialAudioProcessor()
+
     /** Player urls by playlist period uid, for the renderer to name the track starting. Main thread writes. */
     private val periodUrls = ConcurrentHashMap<Any, String>()
 
@@ -207,8 +210,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private var tailStartLatencyMs = 100L
 
     /**
-     * The default renderers, with [equalizerProcessor] in the audio sink's processing chain and an
-     * audio renderer that sets each track's loudness gain as its audio starts.
+     * The default renderers, with [equalizerProcessor] and [spatialProcessor] in the audio sink's
+     * processing chain and an audio renderer that sets each track's loudness gain as its audio starts.
      */
     @OptIn(UnstableApi::class)
     private val renderersFactory = object : DefaultRenderersFactory(appContext) {
@@ -240,7 +243,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         ): AudioSink = DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-            .setAudioProcessors(arrayOf(equalizerProcessor))
+            .setAudioProcessors(arrayOf(equalizerProcessor, spatialProcessor))
             .build()
     }
 
@@ -670,6 +673,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         equalizerProcessor.setCurve(curve)
     }
 
+    @OptIn(UnstableApi::class)
+    fun setSpatialMode(mode: MusivaSpatialAudioProcessor.SpatialMode) {
+        spatialProcessor.mode = mode
+    }
+
     actual override val crossfadeSupport: CrossfadeSupport? = object : CrossfadeSupport {
         override suspend fun mainPosition(): Duration = withContext(Dispatchers.Main) {
             if (disposed) Duration.ZERO else exoPlayer.currentPosition.coerceAtLeast(0).milliseconds
@@ -700,7 +708,8 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             end: Duration,
             fadeIn: Duration,
             fadeOutFrom: Duration,
-            fadeInFrom: Duration): Boolean? {
+            fadeInFrom: Duration
+        ): Boolean? {
             val exoTail = tail as? ExoTailPlayer ?: return null
             val mainIndex = withContext(Dispatchers.Main) { exoPlayer.currentMediaItemIndex }
             val baseSpeed = withContext(Dispatchers.Main) { exoPlayer.playbackParameters.speed }
@@ -811,7 +820,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     /**
      * A second ExoPlayer for the end of a crossfaded track (see `CrossfadeService`). It has its own
-     * equalizer and takes no audio focus: the main player holds it. Main thread only.
+     * equalizer and spatial processor and takes no audio focus: the main player holds it. Main thread only.
      */
     @OptIn(UnstableApi::class)
     private inner class ExoTailPlayer(curve: EqualizerCurve?, speed: Float, trackGain: Float) : CrossfadeTailPlayer {
@@ -819,6 +828,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         private val equalizer = EqualizerAudioProcessor().also {
             it.setCurve(curve)
             it.trackGain = trackGain
+        }
+        private val tailSpatial = MusivaSpatialAudioProcessor().also {
+            it.mode = spatialProcessor.mode
+            it.isHighVolumeProtectionEnabled = spatialProcessor.isHighVolumeProtectionEnabled
         }
         val player: ExoPlayer = ExoPlayer.Builder(
             appContext,
@@ -830,7 +843,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 ): AudioSink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .setAudioProcessors(arrayOf(equalizer))
+                    .setAudioProcessors(arrayOf(equalizer, tailSpatial))
                     .build()
             })
             .setAudioAttributes(
