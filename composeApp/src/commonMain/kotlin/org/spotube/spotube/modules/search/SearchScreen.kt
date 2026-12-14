@@ -30,7 +30,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +85,6 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumListTile
 import org.spotube.millennium.composables.MillenniumMarqueeProgress
 import org.spotube.millennium.composables.MillenniumText
-import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
@@ -117,10 +115,6 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.getPlatform
 import org.spotube.spotube.isDesktop
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
-import org.spotube.spotube.modules.discovery.IndianCuratedSong
-import org.spotube.spotube.modules.discovery.IndianMoodHub
-import org.spotube.spotube.modules.discovery.MoodCategory
-import org.spotube.spotube.modules.discovery.indianTopAndHiddenGems
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
@@ -163,27 +157,6 @@ import spotube.composeapp.generated.resources.search_warm_speakers
 import spotube.composeapp.generated.resources.search_warm_vinyl
 
 private val GridMinCellSize = 180.dp
-
-private fun MetadataTrack.toCuratedSong(index: Int): IndianCuratedSong {
-    val artistNames = artists.joinToString(", ") { it.name }.ifBlank { "Indian Artist" }
-    val combined = "${title.lowercase()} ${artistNames.lowercase()} ${(album?.title ?: "").lowercase()}"
-    val mood = when {
-        combined.contains("ghazal") || combined.contains("mehfil") -> MoodCategory.GHAZAL
-        combined.contains("folk") || combined.contains("kajri") || combined.contains("lokgeet") -> MoodCategory.FOLK
-        combined.contains("raga") || combined.contains("classical") || combined.contains("sufi") -> MoodCategory.RAGA
-        else -> MoodCategory.SOULFUL
-    }
-    return IndianCuratedSong(
-        id = id.ifBlank { "search_$index" },
-        title = title,
-        artist = artistNames,
-        tag = "Search Match",
-        ragaOrMood = album?.title?.takeIf { it.isNotBlank() } ?: mood.title,
-        lyricsHint = title.lowercase(),
-        category = mood,
-        isHiddenGem = index == 0
-    )
-}
 
 @Composable
 fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
@@ -243,28 +216,6 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
         }
     }
 
-    val liveSearchSongs = remember(state.tracks.items) {
-        if (state.tracks.items.isNotEmpty()) {
-            state.tracks.items.mapIndexed { idx, track -> track.toCuratedSong(idx) }
-        } else {
-            indianTopAndHiddenGems
-        }
-    }
-
-    var moodStatus by remember { mutableStateOf<String?>(null) }
-
-    fun handleCuratedSongSelect(song: IndianCuratedSong) {
-        val matchedTrack = state.tracks.items.firstOrNull { track ->
-            track.id == song.id || track.title.equals(song.title, ignoreCase = true)
-        }
-        if (matchedTrack != null) {
-            moodStatus = "Playing: ${matchedTrack.title}"
-            playSingleTrack(matchedTrack)
-        } else {
-            moodStatus = "Filtered for: ${song.title} (${song.ragaOrMood})"
-        }
-    }
-
     fun handleTrackOptionsAction(track: MetadataTrack, action: TrackOptionsAction) {
         scope.launch {
             when (action) {
@@ -275,7 +226,6 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                         (entry as? QueueEntry.StreamingTrack)?.track?.id == track.id
                     }
                     if (existing != null) {
-                        // Already in the local queue: move it to the next position
                         audioPlayerQueue.removeFromQueue(existing)
                         audioPlayerQueue.addAllAfterCurrent(
                             listOf(
@@ -321,21 +271,6 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                 }
             }
         }
-    }
-
-    fun getTrackOptionsState(track: MetadataTrack): TrackOptionsState {
-        val currentQueueEntry = audioPlayerQueue.currentQueueEntryFlow.value
-        val currentTrackId = (currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
-        val queue = audioPlayerQueue.queueFlow.value
-        val queueTrackIds = queue.mapNotNull { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.id
-        }.toSet()
-        return TrackOptionsState(
-            isInQueue = queueTrackIds.contains(track.id),
-            isCurrentlyPlaying = track.id == currentTrackId,
-            isFavorite = savedTrackIds.contains(track.id),
-            isBlacklisted = isTrackBlacklisted(track)
-        )
     }
 
     val queue by audioPlayerQueue.queueFlow.collectAsStateWithLifecycle(emptyList())
@@ -420,14 +355,6 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                         onTabSelected = viewModel::onTabSelected
                     )
                 }
-
-                IndianMoodHub(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    songs = liveSearchSongs,
-                    externalQuery = state.query,
-                    statusMessage = moodStatus,
-                    onSelectSong = ::handleCuratedSongSelect
-                )
             }
 
             val searchTabStateHolder = rememberSaveableStateHolder()
@@ -478,9 +405,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                                 onAlbumClick = { album ->
                                     navigationCommands.navigateTo(Routes.Album(album.id))
                                 },
-                                onArtistsOverflowClick = { track ->
-                                    // No-op for now, could show a dialog with all artists
-                                },
+                                onArtistsOverflowClick = { track -> },
                                 modifier = Modifier
                                     .fillMaxSize()
                             )
@@ -510,9 +435,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                                 onAlbumClick = { album ->
                                     navigationCommands.navigateTo(Routes.Album(album.id))
                                 },
-                                onArtistsOverflowClick = { track ->
-                                    // No-op for now, could show a dialog with all artists
-                                },
+                                onArtistsOverflowClick = { track -> },
                                 modifier = Modifier
                                     .fillMaxSize()
                             )
