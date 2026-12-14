@@ -1,23 +1,24 @@
 /*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+- This program is free software: you can redistribute it and/or modify
+- it under the terms of the GNU Affero General Public License as published by
+- the Free Software Foundation, either version 3 of the License, or
+- (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
+- This program is distributed in the hope that it will be useful,
+- but WITHOUT ANY WARRANTY; without even the implied warranty of
+- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+- You should have received a copy of the GNU Affero General Public License
+- along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube.modules.settings.sections
 
 
+import org.spotube.spotube.core.audioplayer.SpatialAudioBridge
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_MAX_SECONDS
 import org.spotube.spotube.modules.settings.components.StepSliderSettingCard
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_SECONDS_OPTIONS
@@ -32,6 +33,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import org.spotube.spotube.core.ui.theming.AppTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.spotube.spotube.modules.equalizer.EqualizerSheet
 import org.spotube.spotube.modules.equalizer.equalizerSelectionLabel
@@ -61,6 +65,12 @@ import org.spotube.spotube.resources.iconsax.IconsaxMusicPlay
 import org.spotube.spotube.resources.iconsax.IconsaxRepeatArrow
 import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.jetbrains.compose.resources.stringResource
+
+private enum class SpatialAudioUiMode(val label: String, val subtitle: String) {
+    LIGHT("Light", "Subtle stereo crossfeed & natural earbud widening"),
+    MEDIUM("Medium", "Balanced 3D stage & crossfeed for everyday earbuds"),
+    HALL("Hall", "Wide concert hall surround feel & spacious depth")
+}
 
 internal fun LazyListScope.playbackSection(
     settings: UserSettings,
@@ -139,6 +149,40 @@ internal fun LazyListScope.playbackSection(
                 onClick = settingsViewModel::showEqualizer)
             if (isEqualizerOpen) {
                 EqualizerSheet(onDismiss = settingsViewModel::dismissEqualizer)
+            }
+        }
+        add {
+            var spatialEnabled by rememberSaveable { mutableStateOf(false) }
+            var spatialMode by rememberSaveable { mutableStateOf(SpatialAudioUiMode.MEDIUM) }
+
+            SwitchSettingCard(
+                title = "3D Spatial Audio (HRTF + Crossfeed)",
+                subtitle = if (spatialEnabled) {
+                    "Active (${spatialMode.label}) — ${spatialMode.subtitle}"
+                } else {
+                    "Virtual 3D surround sound for standard & budget earbuds"
+                },
+                icon = { SettingsItemIcon(Iconsax.IconsaxSound, "3D Spatial Audio") },
+                checked = spatialEnabled,
+                onCheckedChange = { enabled ->
+                    spatialEnabled = enabled
+                    SpatialAudioBridge.update(enabled = enabled, mode = spatialMode.name)
+                }
+            )
+
+            if (spatialEnabled) {
+                SelectionSettingCard(
+                    title = "3D Spatial Mode",
+                    subtitle = "Current: ${spatialMode.label} — ${spatialMode.subtitle}",
+                    icon = { SettingsItemIcon(FeatherIcons.Sliders, "3D Spatial Mode") },
+                    selectedOption = spatialMode,
+                    options = SpatialAudioUiMode.entries,
+                    optionLabel = { it.label },
+                    onOptionSelected = { mode ->
+                        spatialMode = mode
+                        SpatialAudioBridge.update(enabled = spatialEnabled, mode = mode.name)
+                    }
+                )
             }
         }
         add {

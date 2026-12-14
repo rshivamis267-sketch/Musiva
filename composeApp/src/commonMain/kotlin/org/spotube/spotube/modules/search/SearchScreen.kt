@@ -1,18 +1,18 @@
 /*
- * Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
+- Copyright (C) 2026 Kingkor Roy Tirtho and Spotube Contributors
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+- This program is free software: you can redistribute it and/or modify
+- it under the terms of the GNU Affero General Public License as published by
+- the Free Software Foundation, either version 3 of the License, or
+- (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
+- This program is distributed in the hope that it will be useful,
+- but WITHOUT ANY WARRANTY; without even the implied warranty of
+- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+- You should have received a copy of the GNU Affero General Public License
+- along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package org.spotube.spotube.modules.search
@@ -30,7 +30,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +85,6 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumListTile
 import org.spotube.millennium.composables.MillenniumMarqueeProgress
 import org.spotube.millennium.composables.MillenniumText
-import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
@@ -228,7 +226,6 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                         (entry as? QueueEntry.StreamingTrack)?.track?.id == track.id
                     }
                     if (existing != null) {
-                        // Already in the local queue: move it to the next position
                         audioPlayerQueue.removeFromQueue(existing)
                         audioPlayerQueue.addAllAfterCurrent(
                             listOf(
@@ -274,21 +271,6 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                 }
             }
         }
-    }
-
-    fun getTrackOptionsState(track: MetadataTrack): TrackOptionsState {
-        val currentQueueEntry = audioPlayerQueue.currentQueueEntryFlow.value
-        val currentTrackId = (currentQueueEntry as? QueueEntry.StreamingTrack)?.track?.id
-        val queue = audioPlayerQueue.queueFlow.value
-        val queueTrackIds = queue.mapNotNull { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.id
-        }.toSet()
-        return TrackOptionsState(
-            isInQueue = queueTrackIds.contains(track.id),
-            isCurrentlyPlaying = track.id == currentTrackId,
-            isFavorite = savedTrackIds.contains(track.id),
-            isBlacklisted = isTrackBlacklisted(track)
-        )
     }
 
     val queue by audioPlayerQueue.queueFlow.collectAsStateWithLifecycle(emptyList())
@@ -423,9 +405,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                                 onAlbumClick = { album ->
                                     navigationCommands.navigateTo(Routes.Album(album.id))
                                 },
-                                onArtistsOverflowClick = { track ->
-                                    // No-op for now, could show a dialog with all artists
-                                },
+                                onArtistsOverflowClick = { track -> },
                                 modifier = Modifier
                                     .fillMaxSize()
                             )
@@ -455,9 +435,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                                 onAlbumClick = { album ->
                                     navigationCommands.navigateTo(Routes.Album(album.id))
                                 },
-                                onArtistsOverflowClick = { track ->
-                                    // No-op for now, could show a dialog with all artists
-                                },
+                                onArtistsOverflowClick = { track -> },
                                 modifier = Modifier
                                     .fillMaxSize()
                             )
