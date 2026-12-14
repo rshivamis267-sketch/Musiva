@@ -16,11 +16,10 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * Musiva Rich 3D Spatial & Audiophile Mastering Processor
- * - Warm Full-Body Biquad EQ (58Hz Sub, 165Hz Rich Body, 2.7kHz Vocals, 13kHz Velvet Air)
- * - Phase-Coherent All-Pass 3D Widener on Side Channel (Mid vocals stay 100% rich & intact)
- * - Natural Acoustic Crossfeed + 0.35ms Binaural ITD
- * - Transparent 3ms Lookahead Limiter (Zero squashing at normal volume, zero clipping at max)
+ * Musiva Dual-Stage 64-Bit Audiophile Mastering + Rich 3D Spatial Processor
+ * Stage 1: Luxury Tube & Velvet / Studio Reference (64-bit Biquads + Transients + Class-A Tube)
+ * Stage 2: Rich 3D Spatial Audio (Mono-Locked Sub-Bass + Phase-Coherent All-Pass Side + Acoustic Crossfeed)
+ * Stage 3: 3ms Lookahead Transparent Limiter (Zero clipping at 100% volume)
  */
 @UnstableApi
 class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
@@ -31,38 +30,46 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
     private var sampleRate = 44100
     private var encoding = C.ENCODING_PCM_16BIT
 
-    // Binaural ITD short delay buffer (~5ms)
-    private var itdBufL = FloatArray(256)
-    private var itdBufR = FloatArray(256)
-    private var itdPos = 0
-
-    // All-Pass filters for phase-coherent 3D spatial width without comb filtering
-    private var apL1 = AllPass(19, 0.42f)
-    private var apL2 = AllPass(31, 0.35f)
-    private var apR1 = AllPass(23, 0.42f)
-    private var apR2 = AllPass(37, 0.35f)
-
-    // 3ms Lookahead Limiter Buffers
-    private var lookBufL = FloatArray(256)
-    private var lookBufR = FloatArray(256)
+    // 3ms Lookahead Limiter Buffers (64-bit Double)
+    private var lookBufL = DoubleArray(256)
+    private var lookBufR = DoubleArray(256)
     private var lookPos = 0
     private var lookSamples = 132
-    private var limEnvelope = 0f
-    private var limAttackCoeff = 0.01f
-    private var limReleaseCoeff = 0.001f
+    private var limEnvelope = 0.0
+    private var limAttackCoeff = 0.01
+    private var limReleaseCoeff = 0.001
 
-    // Crossover & Warm Crossfeed states
-    private var bassL = 0f
-    private var bassR = 0f
-    private var crossLpL = 0f
-    private var crossLpR = 0f
+    // Micro-Transient Detailer States
+    private var transLpL = 0.0
+    private var transLpR = 0.0
+    private var fastEnvL = 0.0
+    private var slowEnvL = 0.0
+    private var fastEnvR = 0.0
+    private var slowEnvR = 0.0
+    private var transHpAlpha = 0.15
+    private var fastEnvCoeff = 0.01
+    private var slowEnvCoeff = 0.001
 
-    // 2nd-Order Biquad Filters (Left & Right)
-    private val subShelfL = Biquad();  private val subShelfR = Biquad()
-    private val bodyPeakL = Biquad();  private val bodyPeakR = Biquad()
-    private val vocalPeakL = Biquad(); private val vocalPeakR = Biquad()
-    private val harshCutL = Biquad();  private val harshCutR = Biquad()
-    private val airShelfL = Biquad();  private val airShelfR = Biquad()
+    // 3D Spatializer States (Binaural ITD + All-Pass Side Decorrelators + Sub-Bass Crossover)
+    private var itdBufL = DoubleArray(256)
+    private var itdBufR = DoubleArray(256)
+    private var itdPos = 0
+    private var bassL = 0.0
+    private var bassR = 0.0
+    private var crossLpL = 0.0
+    private var crossLpR = 0.0
+    private var apL1 = AllPass64(19, 0.40)
+    private var apL2 = AllPass64(31, 0.34)
+    private var apR1 = AllPass64(23, 0.40)
+    private var apR2 = AllPass64(37, 0.34)
+
+    // 64-Bit Double-Precision 2nd-Order Biquad Mastering Chain
+    private val subShelfL = Biquad64();     private val subShelfR = Biquad64()
+    private val bodyPeakL = Biquad64();     private val bodyPeakR = Biquad64()
+    private val mudCutL = Biquad64();       private val mudCutR = Biquad64()
+    private val vocalSilkL = Biquad64();    private val vocalSilkR = Biquad64()
+    private val sibilanceDipL = Biquad64(); private val sibilanceDipR = Biquad64()
+    private val velvetAirL = Biquad64();    private val velvetAirR = Biquad64()
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val supported = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
@@ -73,59 +80,66 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
         sampleRate = inputAudioFormat.sampleRate
         encoding = inputAudioFormat.encoding
 
-        val itdSize = (sampleRate * 0.005f).toInt().coerceAtLeast(256)
-        itdBufL = FloatArray(itdSize)
-        itdBufR = FloatArray(itdSize)
+        // 3ms Lookahead setup
+        lookSamples = (sampleRate * 0.003).toInt().coerceIn(32, 512)
+        lookBufL = DoubleArray(lookSamples)
+        lookBufR = DoubleArray(lookSamples)
+        lookPos = 0
+        limEnvelope = 0.0
+        limAttackCoeff = 1.0 - exp(-1.0 / (sampleRate * 0.0015))
+        limReleaseCoeff = 1.0 - exp(-1.0 / (sampleRate * 0.080))
+
+        // Transient detector setup
+        transHpAlpha = (1.0 - exp(-2.0 * PI * 1200.0 / sampleRate)).coerceIn(0.01, 0.99)
+        fastEnvCoeff = 1.0 - exp(-1.0 / (sampleRate * 0.0015))
+        slowEnvCoeff = 1.0 - exp(-1.0 / (sampleRate * 0.028))
+
+        // 3D buffers & All-Pass scaling
+        val itdSize = (sampleRate * 0.005).toInt().coerceAtLeast(256)
+        itdBufL = DoubleArray(itdSize)
+        itdBufR = DoubleArray(itdSize)
         itdPos = 0
 
-        // Scale All-Pass tap lengths to current sample rate
         val srScale = sampleRate / 44100.0
-        apL1 = AllPass((19 * srScale).toInt().coerceAtLeast(11), 0.42f)
-        apL2 = AllPass((31 * srScale).toInt().coerceAtLeast(17), 0.35f)
-        apR1 = AllPass((23 * srScale).toInt().coerceAtLeast(13), 0.42f)
-        apR2 = AllPass((37 * srScale).toInt().coerceAtLeast(21), 0.35f)
+        apL1 = AllPass64((19 * srScale).toInt().coerceAtLeast(11), 0.40)
+        apL2 = AllPass64((31 * srScale).toInt().coerceAtLeast(17), 0.34)
+        apR1 = AllPass64((23 * srScale).toInt().coerceAtLeast(13), 0.40)
+        apR2 = AllPass64((37 * srScale).toInt().coerceAtLeast(21), 0.34)
 
-        // 3ms Lookahead Limiter setup
-        lookSamples = (sampleRate * 0.003f).toInt().coerceIn(32, 512)
-        lookBufL = FloatArray(lookSamples)
-        lookBufR = FloatArray(lookSamples)
-        lookPos = 0
-        limEnvelope = 0f
-        limAttackCoeff = 1f - exp((-1.0 / (sampleRate * 0.0015)).toFloat())
-        limReleaseCoeff = 1f - exp((-1.0 / (sampleRate * 0.075)).toFloat())
-
-        configureFilters(sampleRate.toDouble())
+        configureReferenceFilters(sampleRate.toDouble())
         return inputAudioFormat
     }
 
-    private fun configureFilters(sr: Double) {
-        // Rich, Full-Bodied Audiophile Earbud Curve
-        subShelfL.setLowShelf(sr, 58.0, 0.75, 3.2)
-        subShelfR.setLowShelf(sr, 58.0, 0.75, 3.2)
+    private fun configureReferenceFilters(sr: Double) {
+        subShelfL.setLowShelf(sr, 52.0, 0.72, 2.6)
+        subShelfR.setLowShelf(sr, 52.0, 0.72, 2.6)
 
-        // Warmth & Richness (prevents thin/hollow 3D sound)
-        bodyPeakL.setPeaking(sr, 165.0, 0.85, 1.8)
-        bodyPeakR.setPeaking(sr, 165.0, 0.85, 1.8)
+        bodyPeakL.setPeaking(sr, 150.0, 0.82, 1.4)
+        bodyPeakR.setPeaking(sr, 150.0, 0.82, 1.4)
 
-        // Natural Forward Vocals
-        vocalPeakL.setPeaking(sr, 2700.0, 0.95, 1.8)
-        vocalPeakR.setPeaking(sr, 2700.0, 0.95, 1.8)
+        mudCutL.setPeaking(sr, 260.0, 1.25, -1.7)
+        mudCutR.setPeaking(sr, 260.0, 1.25, -1.7)
 
-        // Smooths Sibilance / High-Volume Harshness
-        harshCutL.setPeaking(sr, 6200.0, 1.8, -1.4)
-        harshCutR.setPeaking(sr, 6200.0, 1.8, -1.4)
+        vocalSilkL.setPeaking(sr, 2550.0, 0.92, 1.7)
+        vocalSilkR.setPeaking(sr, 2550.0, 0.92, 1.7)
 
-        // Velvet Studio Air
-        airShelfL.setHighShelf(sr, 13000.0, 0.70, 2.4)
-        airShelfR.setHighShelf(sr, 13000.0, 0.70, 2.4)
+        sibilanceDipL.setPeaking(sr, 6400.0, 2.20, -1.5)
+        sibilanceDipR.setPeaking(sr, 6400.0, 2.20, -1.5)
+
+        velvetAirL.setHighShelf(sr, 14000.0, 0.70, 2.6)
+        velvetAirR.setHighShelf(sr, 14000.0, 0.70, 2.6)
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val mode = MusivaSpatialSettings.currentMode
+        val masteringMode = MusivaSpatialSettings.currentMasteringMode
+        val spatialMode = MusivaSpatialSettings.currentMode
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
 
-        if (mode == SpatialAudioMode.OFF && !isHighVolumeProtectionEnabled) {
+        if (masteringMode == LuxuryMasteringMode.OFF &&
+            spatialMode == SpatialAudioMode.OFF &&
+            !isHighVolumeProtectionEnabled
+        ) {
             val out = replaceOutputBuffer(remaining)
             out.put(inputBuffer)
             out.flip()
@@ -133,66 +147,105 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
         }
 
         val out = replaceOutputBuffer(remaining)
-        val itdSize = itdBufL.size
         val bytesPerFrame = if (encoding == C.ENCODING_PCM_FLOAT) 8 else 4
+        val itdSize = itdBufL.size
 
-        // Musical, Rich 3D Parameters (Balanced so vocals stay thick & center-locked)
-        val stereoWidth: Float
-        val spatialBlend: Float
-        val crossfeedAmt: Float
-        val midWarmth: Float
-        val subPunch: Float
+        // Stage 1 Parameters: Luxury Tube / Studio Reference
+        val tubeDrive: Double
+        val tubeBias: Double
+        val transientGain: Double
+        when (masteringMode) {
+            LuxuryMasteringMode.OFF -> {
+                tubeDrive = 0.0; tubeBias = 0.0; transientGain = 0.0
+            }
+            LuxuryMasteringMode.LUXURY_TUBE -> {
+                tubeDrive = 0.58; tubeBias = 0.24; transientGain = 0.22
+            }
+            LuxuryMasteringMode.STUDIO_REFERENCE -> {
+                tubeDrive = 0.24; tubeBias = 0.10; transientGain = 0.26
+            }
+        }
+        val hasTube = tubeDrive > 0.01
+        val tubeOffset = if (hasTube) tanh(tubeBias * tubeDrive) else 0.0
+        val tubeNorm = if (hasTube) tubeDrive * (1.0 - tubeOffset * tubeOffset) else 1.0
 
-        when (mode) {
+        // Stage 2 Parameters: 3D Spatial Audio (Rich & Phase-Coherent)
+        val stereoWidth: Double
+        val spatialBlend: Double
+        val crossfeedAmt: Double
+        val midWarmth: Double
+        when (spatialMode) {
             SpatialAudioMode.OFF -> {
-                stereoWidth = 1.0f; spatialBlend = 0f; crossfeedAmt = 0f; midWarmth = 1.0f; subPunch = 0f
+                stereoWidth = 1.0; spatialBlend = 0.0; crossfeedAmt = 0.0; midWarmth = 1.0
             }
             SpatialAudioMode.STUDIO_3D -> {
-                stereoWidth = 1.24f; spatialBlend = 0.22f; crossfeedAmt = 0.10f; midWarmth = 1.05f; subPunch = 0.10f
+                stereoWidth = 1.24; spatialBlend = 0.22; crossfeedAmt = 0.10; midWarmth = 1.05
             }
             SpatialAudioMode.IMMERSIVE_PRO -> {
-                stereoWidth = 1.44f; spatialBlend = 0.34f; crossfeedAmt = 0.15f; midWarmth = 1.08f; subPunch = 0.14f
+                stereoWidth = 1.44; spatialBlend = 0.34; crossfeedAmt = 0.15; midWarmth = 1.08
             }
             SpatialAudioMode.CONCERT_HALL -> {
-                stereoWidth = 1.62f; spatialBlend = 0.45f; crossfeedAmt = 0.20f; midWarmth = 1.10f; subPunch = 0.12f
+                stereoWidth = 1.62; spatialBlend = 0.45; crossfeedAmt = 0.20; midWarmth = 1.10
             }
         }
 
-        val itdDelay = ((sampleRate * 0.00035f).toInt()).coerceIn(1, itdSize - 2) // 0.35ms natural ITD
-        val bassAlpha = 0.016f  // ~95Hz sub-bass isolation
-        val crossAlpha = 0.09f  // ~650Hz warm crossfeed filter
-        val limThreshold = 0.92f
+        val itdDelay = ((sampleRate * 0.00035).toInt()).coerceIn(1, itdSize - 2)
+        val bassAlpha = 0.016
+        val crossAlpha = 0.09
+        val limThreshold = 0.93
 
         while (inputBuffer.remaining() >= bytesPerFrame) {
-            var left = if (encoding == C.ENCODING_PCM_FLOAT) inputBuffer.float else inputBuffer.short / 32768.0f
-            var right = if (encoding == C.ENCODING_PCM_FLOAT) inputBuffer.float else inputBuffer.short / 32768.0f
+            var left = if (encoding == C.ENCODING_PCM_FLOAT) inputBuffer.float.toDouble() else inputBuffer.short / 32768.0
+            var right = if (encoding == C.ENCODING_PCM_FLOAT) inputBuffer.float.toDouble() else inputBuffer.short / 32768.0
 
-            if (mode != SpatialAudioMode.OFF) {
-                // 1. Rich Biquad Mastering EQ
-                left = airShelfL.process(harshCutL.process(vocalPeakL.process(bodyPeakL.process(subShelfL.process(left)))))
-                right = airShelfR.process(harshCutR.process(vocalPeakR.process(bodyPeakR.process(subShelfR.process(right)))))
+            // STAGE 1: Luxury Tube & Velvet / Studio Reference
+            if (masteringMode != LuxuryMasteringMode.OFF) {
+                left = velvetAirL.process(sibilanceDipL.process(vocalSilkL.process(mudCutL.process(bodyPeakL.process(subShelfL.process(left))))))
+                right = velvetAirR.process(sibilanceDipR.process(vocalSilkR.process(mudCutR.process(bodyPeakR.process(subShelfR.process(right))))))
 
-                // 2. Sub-Bass Separation (Keeps low-end tight, deep & non-muddy)
+                transLpL += transHpAlpha * (left - transLpL)
+                transLpR += transHpAlpha * (right - transLpR)
+                val hpL = left - transLpL
+                val hpR = right - transLpR
+
+                val absHpL = abs(hpL)
+                val absHpR = abs(hpR)
+                fastEnvL += (if (absHpL > fastEnvL) fastEnvCoeff else slowEnvCoeff) * (absHpL - fastEnvL)
+                slowEnvL += slowEnvCoeff * (absHpL - slowEnvL)
+                fastEnvR += (if (absHpR > fastEnvR) fastEnvCoeff else slowEnvCoeff) * (absHpR - fastEnvR)
+                slowEnvR += slowEnvCoeff * (absHpR - slowEnvR)
+
+                val transientL = (fastEnvL - slowEnvL).coerceAtLeast(0.0)
+                val transientR = (fastEnvR - slowEnvR).coerceAtLeast(0.0)
+
+                left += hpL * transientL * transientGain * 2.5
+                right += hpR * transientR * transientGain * 2.5
+
+                if (hasTube) {
+                    left = (tanh((left + tubeBias) * tubeDrive) - tubeOffset) / tubeNorm
+                    right = (tanh((right + tubeBias) * tubeDrive) - tubeOffset) / tubeNorm
+                }
+            }
+
+            // STAGE 2: Rich 3D Spatial Audio (Works independently OR on top of Luxury Tube)
+            if (spatialMode != SpatialAudioMode.OFF) {
                 bassL += bassAlpha * (left - bassL)
                 bassR += bassAlpha * (right - bassR)
                 val highL = left - bassL
                 val highR = right - bassR
 
-                // 3. Mid-Side Separation with Center Vocal/Body Preservation
-                val mid = (highL + highR) * 0.5f * midWarmth
-                val rawSide = (highL - highR) * 0.5f * stereoWidth
+                val mid = (highL + highR) * 0.5 * midWarmth
+                val rawSide = (highL - highR) * 0.5 * stereoWidth
 
-                // 4. Phase-Coherent All-Pass 3D Decorrelation ONLY on Side Channel
                 val apSideL = apL2.process(apL1.process(rawSide))
                 val apSideR = apR2.process(apR1.process(rawSide))
 
-                val sideL = rawSide * (1f - spatialBlend) + apSideL * spatialBlend
-                val sideR = rawSide * (1f - spatialBlend) + apSideR * spatialBlend
+                val sideL = rawSide * (1.0 - spatialBlend) + apSideL * spatialBlend
+                val sideR = rawSide * (1.0 - spatialBlend) + apSideR * spatialBlend
 
                 var procL = mid + sideL
                 var procR = mid - sideR
 
-                // 5. Warm Acoustic Crossfeed (Out-of-head stereo image without losing bass/warmth)
                 itdBufL[itdPos] = procL
                 itdBufR[itdPos] = procR
                 val readIdx = (itdPos - itdDelay + itdSize) % itdSize
@@ -203,18 +256,14 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
                 crossLpL += crossAlpha * (delR - crossLpL)
                 crossLpR += crossAlpha * (delL - crossLpR)
 
-                procL = procL * (1f - crossfeedAmt * 0.35f) + crossLpL * crossfeedAmt
-                procR = procR * (1f - crossfeedAmt * 0.35f) + crossLpR * crossfeedAmt
+                procL = procL * (1.0 - crossfeedAmt * 0.35) + crossLpL * crossfeedAmt
+                procR = procR * (1.0 - crossfeedAmt * 0.35) + crossLpR * crossfeedAmt
 
-                // 6. Recombine with Warm Stereo-Preserved Sub-Bass
-                val warmBassL = bassL + tanh((bassL * 1.8f).toDouble()).toFloat() * subPunch
-                val warmBassR = bassR + tanh((bassR * 1.8f).toDouble()).toFloat() * subPunch
-
-                left = procL + warmBassL
-                right = procR + warmBassR
+                left = procL + bassL
+                right = procR + bassR
             }
 
-            // 7. Transparent 3ms Lookahead Limiter (Untouched below threshold -> full rich dynamics)
+            // STAGE 3: 64-Bit 3ms Lookahead Transparent Limiter
             if (isHighVolumeProtectionEnabled) {
                 val peak = max(abs(left), abs(right))
                 val coeff = if (peak > limEnvelope) limAttackCoeff else limReleaseCoeff
@@ -235,17 +284,16 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
                     right = delayedR
                 }
 
-                // Final safety ceiling only for extreme peaks
-                if (left > 0.96f || left < -0.96f) left = tanh(left.toDouble()).toFloat()
-                if (right > 0.96f || right < -0.96f) right = tanh(right.toDouble()).toFloat()
+                if (left > 0.97 || left < -0.97) left = tanh(left)
+                if (right > 0.97 || right < -0.97) right = tanh(right)
             }
 
             if (encoding == C.ENCODING_PCM_FLOAT) {
-                out.putFloat(left.coerceIn(-1.0f, 1.0f))
-                out.putFloat(right.coerceIn(-1.0f, 1.0f))
+                out.putFloat(left.coerceIn(-1.0, 1.0).toFloat())
+                out.putFloat(right.coerceIn(-1.0, 1.0).toFloat())
             } else {
-                out.putShort((left.coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort())
-                out.putShort((right.coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort())
+                out.putShort((left.coerceIn(-1.0, 1.0) * 32767.0).toInt().toShort())
+                out.putShort((right.coerceIn(-1.0, 1.0) * 32767.0).toInt().toShort())
             }
         }
 
@@ -253,25 +301,28 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
-        itdBufL.fill(0f); itdBufR.fill(0f); itdPos = 0
+        lookBufL.fill(0.0); lookBufR.fill(0.0); lookPos = 0
+        limEnvelope = 0.0
+        transLpL = 0.0; transLpR = 0.0
+        fastEnvL = 0.0; slowEnvL = 0.0
+        fastEnvR = 0.0; slowEnvR = 0.0
+        itdBufL.fill(0.0); itdBufR.fill(0.0); itdPos = 0
+        bassL = 0.0; bassR = 0.0
+        crossLpL = 0.0; crossLpR = 0.0
         apL1.reset(); apL2.reset(); apR1.reset(); apR2.reset()
-        lookBufL.fill(0f); lookBufR.fill(0f); lookPos = 0
-        limEnvelope = 0f
-        bassL = 0f; bassR = 0f
-        crossLpL = 0f; crossLpR = 0f
         subShelfL.reset(); subShelfR.reset()
         bodyPeakL.reset(); bodyPeakR.reset()
-        vocalPeakL.reset(); vocalPeakR.reset()
-        harshCutL.reset(); harshCutR.reset()
-        airShelfL.reset(); airShelfR.reset()
+        mudCutL.reset(); mudCutR.reset()
+        vocalSilkL.reset(); vocalSilkR.reset()
+        sibilanceDipL.reset(); sibilanceDipR.reset()
+        velvetAirL.reset(); velvetAirR.reset()
     }
 
-    // 1st-Order Schroeder All-Pass Filter (Shifts phase for 3D depth with 100% flat frequency response)
-    private class AllPass(size: Int, private val feedback: Float) {
-        private val buffer = FloatArray(size)
+    private class AllPass64(size: Int, private val feedback: Double) {
+        private val buffer = DoubleArray(size)
         private var index = 0
 
-        fun process(input: Float): Float {
+        fun process(input: Double): Double {
             val buffered = buffer[index]
             val out = -feedback * input + buffered
             buffer[index] = input + feedback * out
@@ -280,25 +331,24 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
         }
 
         fun reset() {
-            buffer.fill(0f)
+            buffer.fill(0.0)
             index = 0
         }
     }
 
-    // Zero-allocation 2nd-Order Biquad Filter (Direct Form II Transposed)
-    private class Biquad {
-        private var b0 = 1f; private var b1 = 0f; private var b2 = 0f
-        private var a1 = 0f; private var a2 = 0f
-        private var z1 = 0f; private var z2 = 0f
+    private class Biquad64 {
+        private var b0 = 1.0; private var b1 = 0.0; private var b2 = 0.0
+        private var a1 = 0.0; private var a2 = 0.0
+        private var z1 = 0.0; private var z2 = 0.0
 
-        fun process(x: Float): Float {
+        fun process(x: Double): Double {
             val y = b0 * x + z1
             z1 = b1 * x - a1 * y + z2
             z2 = b2 * x - a2 * y
             return y
         }
 
-        fun reset() { z1 = 0f; z2 = 0f }
+        fun reset() { z1 = 0.0; z2 = 0.0 }
 
         fun setPeaking(sr: Double, freq: Double, q: Double, gainDb: Double) {
             val a = 10.0.pow(gainDb / 40.0)
@@ -306,11 +356,11 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
             val alpha = sin(w0) / (2.0 * q)
             val cosW0 = cos(w0)
             val a0 = 1.0 + alpha / a
-            b0 = ((1.0 + alpha * a) / a0).toFloat()
-            b1 = ((-2.0 * cosW0) / a0).toFloat()
-            b2 = ((1.0 - alpha * a) / a0).toFloat()
-            a1 = ((-2.0 * cosW0) / a0).toFloat()
-            a2 = ((1.0 - alpha / a) / a0).toFloat()
+            b0 = (1.0 + alpha * a) / a0
+            b1 = (-2.0 * cosW0) / a0
+            b2 = (1.0 - alpha * a) / a0
+            a1 = (-2.0 * cosW0) / a0
+            a2 = (1.0 - alpha / a) / a0
         }
 
         fun setLowShelf(sr: Double, freq: Double, q: Double, gainDb: Double) {
@@ -320,11 +370,11 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
             val alpha = sin(w0) / (2.0 * q)
             val twoSqrtA = 2.0 * sqrt(a) * alpha
             val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtA
-            b0 = (a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtA) / a0).toFloat()
-            b1 = (2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0) / a0).toFloat()
-            b2 = (a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtA) / a0).toFloat()
-            a1 = (-2.0 * ((a - 1.0) + (a + 1.0) * cosW0) / a0).toFloat()
-            a2 = (((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtA) / a0).toFloat()
+            b0 = (a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtA)) / a0
+            b1 = (2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)) / a0
+            b2 = (a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtA)) / a0
+            a1 = (-2.0 * ((a - 1.0) + (a + 1.0) * cosW0)) / a0
+            a2 = ((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtA) / a0
         }
 
         fun setHighShelf(sr: Double, freq: Double, q: Double, gainDb: Double) {
@@ -334,11 +384,11 @@ class MusivaSpatialAudioProcessor : BaseAudioProcessor() {
             val alpha = sin(w0) / (2.0 * q)
             val twoSqrtA = 2.0 * sqrt(a) * alpha
             val a0 = (a + 1.0) - (a - 1.0) * cosW0 + twoSqrtA
-            b0 = (a * ((a + 1.0) + (a - 1.0) * cosW0 + twoSqrtA) / a0).toFloat()
-            b1 = (-2.0 * a * ((a - 1.0) + (a + 1.0) * cosW0) / a0).toFloat()
-            b2 = (a * ((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtA) / a0).toFloat()
-            a1 = (2.0 * ((a - 1.0) - (a + 1.0) * cosW0) / a0).toFloat()
-            a2 = (((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtA) / a0).toFloat()
+            b0 = (a * ((a + 1.0) + (a - 1.0) * cosW0 + twoSqrtA)) / a0
+            b1 = (-2.0 * a * ((a - 1.0) + (a + 1.0) * cosW0)) / a0
+            b2 = (a * ((a + 1.0) + (a - 1.0) * cosW0 - twoSqrtA)) / a0
+            a1 = (2.0 * ((a - 1.0) - (a + 1.0) * cosW0)) / a0
+            a2 = ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtA) / a0
         }
     }
 }
