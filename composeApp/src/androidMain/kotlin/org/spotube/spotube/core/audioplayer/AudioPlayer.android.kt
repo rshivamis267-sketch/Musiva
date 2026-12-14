@@ -78,12 +78,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private val appContext: Context = (context as Context).applicationContext
 
     private fun ensureServiceStarted() {
-        // A plain start, never startForegroundService: that obliges the service to call
-        // startForeground() within seconds of *every* call, and once Media3 has demoted it
-        // on pause nothing does, so the app is killed (ForegroundServiceDidNotStartInTime).
-        // Media3's MediaSessionService promotes itself to the foreground when playback starts.
-        // Starting from the background (jam sync, remote control) throws; playback still runs
-        // in-process without the service, so never let that crash the app.
         try {
             appContext.startService(Intent(appContext, PlaybackService::class.java))
         } catch (e: Exception) {
@@ -228,8 +222,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             out.add(TrackAwareAudioRenderer(
                 context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback,
                 eventHandler, eventListener, audioSink) { uid ->
-                // Unknown only if the timeline hasn't reached the main thread yet; then the
-                // transition listener applies it a moment later.
                 val url = periodUrls[uid]
                 if (url != null) equalizerProcessor.trackGain = trackGainSource?.gainFor(url) ?: 1f
                 trackGainMissed = url == null
@@ -253,8 +245,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .setUsage(C.USAGE_MEDIA)
                 .build(),
-            // Managed explicitly above so transient screen lock/unlock sounds never leave volume
-            // stuck or jumping on devices with wired/DAC outputs (#3182).
             false
         )
         .setHandleAudioBecomingNoisy(true)
@@ -270,7 +260,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     actual override fun setTrackGainSource(source: TrackGainSource?) {
         trackGainSource = source
-        // The current track takes it now (heard after ExoPlayer's queued audio, under a second).
         mainHandler.post {
             val url = exoPlayer.currentMediaItem?.mediaId
             equalizerProcessor.trackGain = url?.let { source?.gainFor(it) } ?: 1f
@@ -365,7 +354,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
 
             override fun onVolumeChanged(volume: Float) {
-                // Our own ducking isn't the user's volume.
                 if (!isDucked && volume != appliedVolume) {
                     userVolume = volume
                     _volume.tryEmit(volume)
@@ -500,11 +488,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             } else {
                 originalPlaylist.filterNot { it.url == current.url }
             }
-            // Disabling restores original order around the current item.
             val before = if (enabled) emptyList() else originalPlaylist.takeWhile { it.url != current.url }
             val after = if (enabled) rest else originalPlaylist.dropWhile { it.url != current.url }.drop(1)
 
-            // Reorder in place around the playing item so playback is not interrupted.
             if (currentIndex < exoPlayer.mediaItemCount - 1) {
                 exoPlayer.removeMediaItems(currentIndex + 1, exoPlayer.mediaItemCount)
             }
@@ -673,17 +659,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         equalizerProcessor.setCurve(curve)
     }
 
-    @OptIn(UnstableApi::class)
-    fun setSpatialMode(mode: MusivaSpatialAudioProcessor.SpatialMode) {
-        spatialProcessor.mode = mode
-    }
-
     actual override val crossfadeSupport: CrossfadeSupport? = object : CrossfadeSupport {
         override suspend fun mainPosition(): Duration = withContext(Dispatchers.Main) {
             if (disposed) Duration.ZERO else exoPlayer.currentPosition.coerceAtLeast(0).milliseconds
         }
 
-        // Gains are planned by position (planHandOver); live calls only matter to end the crossfade.
         @OptIn(UnstableApi::class)
         override suspend fun setMainFadeGain(gain: Float) {
             if (gain >= 1f) equalizerProcessor.clearEnvelopes()
@@ -691,16 +671,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         override val handOverLead: Duration get() = TAIL_START_LEAD
 
-        /**
-         * Gain is applied to decoded audio queued well ahead of what's heard, so the hand-over can't
-         * be steered live. Both players must also be heard at the same moment of the track when they
-         * cross, or the music jumps by the difference. So the silent tail is first lined up with the
-         * main player: parked just ahead of it and started as the main player gets there (by this
-         * device's measured start-up delay), then any offset left is closed by briefly changing the
-         * tail's speed (it's silent, so that can't be heard) and measured again. Both are then
-         * scheduled by position at a point safely ahead of anything already queued: the main player
-         * ducks out while the tail ducks in over the same moment.
-         */
         @OptIn(UnstableApi::class)
         override suspend fun handOver(
             tail: CrossfadeTailPlayer,
@@ -718,7 +688,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             }
             suspend fun mainPositionMs(): Long = withContext(Dispatchers.Main) { exoPlayer.currentPosition }
 
-            // How far ahead (positive) or behind the tail is heard: the median of a few readings.
             suspend fun measureOffset(): Long? {
                 val offsets = mutableListOf<Long>()
                 repeat(OFFSET_SAMPLES) {
@@ -729,7 +698,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 return offsets.sorted()[offsets.size / 2]
             }
 
-            // 1. Park the tail a little ahead of the main player and start it as the main player gets there.
             val parkMs = mainPositionMs() + TAIL_PARK_AHEAD_MS
             if (!exoTail.parkAt(parkMs)) return false
             while (mainPositionMs() < parkMs - tailStartLatencyMs) {
@@ -745,13 +713,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 true
             } == true
             if (!started) return false
-            // ExoPlayer's position settles once the audio output reports timestamps (~0.5 s after starting).
             delay(TAIL_SETTLE)
             var offsetMs = measureOffset() ?: return false
-            // Started too early when ahead: next time, start it that much later.
             tailStartLatencyMs = (tailStartLatencyMs - offsetMs).coerceIn(0L, MAX_START_LATENCY_MS)
 
-            // 2. Close what's left by running the silent tail a little slower (ahead) or faster (behind).
             var corrections = 0
             while (abs(offsetMs) > ALIGNED_MS && corrections < MAX_SPEED_CORRECTIONS) {
                 corrections++
@@ -759,7 +724,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 exoTail.setSpeed(baseSpeed * factor)
                 delay(SPEED_CORRECTION_MS)
                 exoTail.setSpeed(baseSpeed)
-                // Speed changes reach the output after the audio already queued.
                 delay(SPEED_SETTLE)
                 offsetMs = measureOffset() ?: return false
             }
@@ -768,24 +732,19 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 return false
             }
 
-            // 3. Cross at the planned point, or as soon as nothing already queued is in the way.
             val scheduledAtMs = mainPositionMs()
             val mainCrossMs = maxOf(at.inWholeMilliseconds, scheduledAtMs + SCHEDULE_AHEAD_MS)
-            // Too close to the end (a slow tail on a short fade): the track would end by itself
-            // before the crossing, with the next track's fade-in already armed.
             if (mainCrossMs + CROSSFADE_HAND_OVER.inWholeMilliseconds + offsetMs.coerceAtLeast(0) >= end.inWholeMilliseconds) {
                 return false
             }
             val mainCrossUs = mainCrossMs * 1000
             val tailCrossUs = (mainCrossMs + offsetMs) * 1000
             val handOverUs = CROSSFADE_HAND_OVER.inWholeMicroseconds.toFloat()
-            // The outgoing track fades from fadeOutFrom (not before the crossing) to its end.
             val fadeOutStartUs = maxOf(tailCrossUs, fadeOutFrom.inWholeMicroseconds)
             val fadeOutUs = (end.inWholeMicroseconds - fadeOutStartUs).toFloat().coerceAtLeast(handOverUs)
             val fadeInUs = fadeIn.inWholeMicroseconds.toFloat().coerceAtLeast(1f)
             val fadeInStartUs = fadeInFrom.inWholeMicroseconds.coerceAtLeast(0)
-            // Both carry the same audio while they cross: linear gains add up to exactly 1 (equal-power
-            // ones would swell by 3 dB on identical signals).
+
             exoTail.setEnvelope { position ->
                 if (position < tailCrossUs) 0f
                 else {
@@ -796,16 +755,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             equalizerProcessor.setEnvelope { position ->
                 if (position < mainCrossUs) 1f else 1f - ((position - mainCrossUs) / handOverUs).coerceIn(0f, 1f)
             }
-            // The next track's leading silence passes first; its music fades in.
             equalizerProcessor.armForNextTrack { position -> crossfadeInGain((position - fadeInStartUs).coerceAtLeast(0) / fadeInUs) }
             Log.d("AudioPlayer", "Crossfade hand-over: tail $offsetMs ms off after $corrections speed corrections " +
                 "(start-up delay $tailStartLatencyMs ms), crossing at $mainCrossMs ms")
-            // Done once the main player has ducked out.
+
             val doneMs = mainCrossMs + CROSSFADE_HAND_OVER.inWholeMilliseconds
             while (true) {
                 val position = mainPositionMs()
                 if (position >= doneMs) break
-                // Seeked back, or the tail died: the scheduled crossing will never come.
                 if (!mainStillOn() || position < scheduledAtMs - SEEK_BACK_TOLERANCE_MS || exoTail.isFinished()) return false
                 delay(OFFSET_SAMPLE_INTERVAL)
             }
@@ -824,13 +781,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
      */
     @OptIn(UnstableApi::class)
     private inner class ExoTailPlayer(curve: EqualizerCurve?, speed: Float, trackGain: Float) : CrossfadeTailPlayer {
-        // The outgoing track keeps the loudness gain it started with.
         private val equalizer = EqualizerAudioProcessor().also {
             it.setCurve(curve)
             it.trackGain = trackGain
         }
         private val tailSpatial = MusivaSpatialAudioProcessor().also {
-            it.mode = spatialProcessor.mode
             it.isHighVolumeProtectionEnabled = spatialProcessor.isHighVolumeProtectionEnabled
         }
         val player: ExoPlayer = ExoPlayer.Builder(
@@ -859,13 +814,10 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                 it.setPreferredAudioDevice(androidOutputs.preferredDevice)
             }
         private var released = false
-
-        /** Ready at the start position but never played yet: it stays silent until [resume]. */
         private var parked = true
 
         override suspend fun start(item: MediaItem, start: Duration) = withContext(Dispatchers.Main) {
             if (released) return@withContext
-            // Silent until the hand-over schedules its fade; prepared without playing.
             equalizer.setFixedEnvelope { 0f }
             player.setMediaItem(item.toExoMediaItem(), start.inWholeMilliseconds)
             player.playWhenReady = false
@@ -874,11 +826,9 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         fun setEnvelope(envelope: GainEnvelope) = equalizer.setFixedEnvelope(envelope)
 
-        /** Moves the parked (not yet started) tail to [positionMs] and waits until it can play from there. */
         suspend fun parkAt(positionMs: Long): Boolean {
             withContext(Dispatchers.Main) { if (!released) player.seekTo(positionMs) }
             return withTimeoutOrNull(TAIL_START_TIMEOUT) {
-                // seekTo reports BUFFERING at once (until the new position can play), so READY means it's there.
                 while (withContext(Dispatchers.Main) { !released && player.playbackState != Player.STATE_READY }) {
                     if (isFinished()) return@withTimeoutOrNull false
                     delay(FAST_SYNC_POLL)
@@ -919,7 +869,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
             released || player.playbackState == Player.STATE_ENDED || player.playerError != null
         }
 
-        // The gain is planned by position in start().
         override suspend fun setGain(gain: Float) {}
 
         override fun release() {
@@ -950,19 +899,11 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
     private companion object {
         const val DUCK_VOLUME_MULTIPLIER = 0.2f
-
-        /** How early the hand-over begins: time to line the tail up with the main player. */
         val TAIL_START_LEAD = 5.seconds
-
-        /** How far ahead of the main player the tail is parked before it's started. */
         const val TAIL_PARK_AHEAD_MS = 800L
         val FAST_SYNC_POLL = 5.milliseconds
         val TAIL_SETTLE = 600.milliseconds
-
-        /** Offsets this small are inaudible inside the crossing. */
         const val ALIGNED_MS = 4L
-
-        /** Past this, the music would audibly jump at the crossing: no crossfade then. */
         const val MAX_CROSSING_OFFSET_MS = 25L
         const val MAX_SPEED_CORRECTIONS = 3
         const val SPEED_CORRECTION_MS = 1_000L
@@ -973,8 +914,6 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         const val TAIL_MOVED_MS = 20L
         const val OFFSET_SAMPLES = 15
         val OFFSET_SAMPLE_INTERVAL = 15.milliseconds
-
-        /** Further ahead than ExoPlayer ever queues processed audio (at most ~0.75 s). */
         const val SCHEDULE_AHEAD_MS = 1_000L
         const val SEEK_BACK_TOLERANCE_MS = 500L
     }
