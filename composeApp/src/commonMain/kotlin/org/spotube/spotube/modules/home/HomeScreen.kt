@@ -68,7 +68,6 @@ import com.composeunstyled.currentWindowWidthBreakpoint
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseGenre
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseItem
 import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseSection
-import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.PlatformType
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.ui.component.AlbumCard
@@ -85,7 +84,6 @@ import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.modules.discovery.ConnectedIndianMoodHub
 import org.spotube.spotube.modules.shell.ConnectStatusBanner
 import org.spotube.spotube.resources.iconsax.IconsaxSoundTwotone
 import org.spotube.spotube.getPlatform
@@ -113,8 +111,6 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
     val navigationCommands = koinInject<NavigationCommands>()
     val audioPlayerQueue = koinInject<AudioPlayerQueue>()
     val openSupport = LocalSupportPrompt.current
-    // AppSidebar (which holds the Jam/Devices tabs) only appears at Expanded+; show the
-    // top-bar actions whenever the sidebar is absent so Medium-width screens don't lose them (#3273).
     val isSmallScreen = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -124,7 +120,6 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
         else -> null
     }
 
-    // Only reset scroll when the user switches genres; do not clobber restored scroll on back navigation.
     var lastGenreId by rememberSaveable { mutableStateOf(selectedGenreId) }
     LaunchedEffect(selectedGenreId) {
         if (selectedGenreId != lastGenreId) {
@@ -173,7 +168,6 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                 } else {
                     Text(stringResource(Res.string.home_title_browse))
                 }
-
             },
             actions = {
                 if (isSmallScreen) {
@@ -265,35 +259,12 @@ private fun HomeContent(
         PaddingValues(top = screen.topPadding, bottom = screen.bottomPadding + shellBottomInset)
     }
 
-    val liveHomeTracks: List<MetadataTrack> = remember(state) {
-        val dataState = state as? HomeScreenState.Data ?: return@remember emptyList()
-        val collected = mutableListOf<MetadataTrack>()
-        for ((_, sections) in dataState.browseSections) {
-            for (section in sections.orEmpty()) {
-                for (item in section.items.orEmpty()) {
-                    if (item is MetadataBrowseItem.Track) {
-                        collected.add(item.data)
-                    }
-                }
-            }
-        }
-        collected
-    }
-
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(screen.sectionSpacing)
     ) {
-        item(key = "indian_mood_hub") {
-            ConnectedIndianMoodHub(
-                audioPlayerQueue = audioPlayerQueue,
-                liveMetadataTracks = liveHomeTracks,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        }
-
         when (state) {
             is HomeScreenState.Loading -> {
                 item {
@@ -430,7 +401,6 @@ private fun HomeContent(
                 }
             }
         }
-
     }
 }
 
