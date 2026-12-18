@@ -34,9 +34,9 @@ import spotube.composeapp.generated.resources.allStringResources
 import spotube.composeapp.generated.resources.musiva_qr
 
 // Jab aapki UPI ID aur Website final ho jaye, bas in 3 lines ko badal dena:
-private const val MUSIVA_UPI_ID = "yourupi@upi"
-private const val MUSIVA_WEBSITE_URL = "https://musiva.app"
-private const val MUSIVA_REVIEW_URL = "https://musiva.app"
+private const val MUSIVA_UPI_ID = "rshivamis267-2@oksbi"
+private const val MUSIVA_WEBSITE_URL = "https:"
+private const val MUSIVA_REVIEW_URL = "https:"
 
 const val SupportReminderIntervalMillis: Long = 30L * 24L * 60L * 60L * 1000L
 

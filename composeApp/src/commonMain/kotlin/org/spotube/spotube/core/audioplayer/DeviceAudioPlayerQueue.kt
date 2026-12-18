@@ -48,24 +48,24 @@ class DeviceAudioPlayerQueue(
     private val settingsProvider: SettingsProvider,
     private val repository: QueueStateRepository,
     private val pluginProvider: PluginProvider,
-    private val blacklistRepository: BlacklistRepository) : AudioPlayerQueue, KoinComponent {
+    private val blacklistRepository: BlacklistRepository
+) : AudioPlayerQueue, KoinComponent {
 
     private val logger by injectLogger<DeviceAudioPlayerQueue>()
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    private val entryByMediaUrl = MutableStateFlow<Map<String, QueueEntry>>(emptyMap())
+    private val emptyUrlMap: Map<String, QueueEntry> = emptyMap()
+    private val entryByMediaUrl = MutableStateFlow(emptyUrlMap)
     private val currentCollectionEntryState = MutableStateFlow<QueueCollectionEntry?>(null)
     private val collectionHistoryState = MutableStateFlow<List<QueueCollectionEntry>>(emptyList())
 
     private var isRestoringPersistedState = true
 
-    // Eagerly: callers read `.value` (the stream proxy looks up the track it's asked to play,
-    // Jam follows the room). With WhileSubscribed, `.value` went stale whenever nothing on
-    // screen was collecting, so the proxy answered "not in the queue" (404) for new tracks.
     override val queueFlow: StateFlow<List<QueueEntry>> = combine(
         audioPlayer.playlistFlow,
-        entryByMediaUrl) { playlist, knownEntries ->
+        entryByMediaUrl
+    ) { playlist, knownEntries ->
         playlist.map { mediaItem ->
             knownEntries[mediaItem.url] ?: mediaItem.toFallbackQueueEntry()
         }
@@ -73,7 +73,8 @@ class DeviceAudioPlayerQueue(
 
     override val currentQueueEntryFlow: StateFlow<QueueEntry?> = combine(
         audioPlayer.currentMediaItemFlow,
-        entryByMediaUrl) { mediaItem, knownEntries ->
+        entryByMediaUrl
+    ) { mediaItem, knownEntries ->
         mediaItem?.let { knownEntries[it.url] ?: it.toFallbackQueueEntry() }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -110,7 +111,8 @@ class DeviceAudioPlayerQueue(
             combine(
                 audioPlayer.currentMediaItemFlow,
                 audioPlayer.playlistFlow,
-                audioPlayer.loopStateFlow) { currentMedia, playlist, loopState ->
+                audioPlayer.loopStateFlow
+            ) { currentMedia, playlist, loopState ->
                 Triple(currentMedia, playlist, loopState)
             }.collect { (currentMedia, playlist, loopState) ->
                 if (currentMedia == null || playlist.isEmpty()) return@collect
@@ -131,7 +133,8 @@ class DeviceAudioPlayerQueue(
         entries: List<QueueEntry>,
         autoPlay: Boolean,
         startPosition: Int,
-        collectionEntry: QueueCollectionEntry?) {
+        collectionEntry: QueueCollectionEntry?
+    ) {
         logger.i { "Loading queue with ${entries.size} entries, autoPlay=$autoPlay, startPosition=$startPosition" }
         val resolved = resolveMediaItems(entries)
         val mediaItems = resolved.map { it.first }
@@ -262,7 +265,6 @@ class DeviceAudioPlayerQueue(
         }
         val queue = queueFlow.value
 
-        // Using separate current index entry as the current track's source url has changed so it won't match
         val index = queue.indexOfFirst { entry ->
             when (entry) {
                 is QueueEntry.StreamingTrack if current is QueueEntry.StreamingTrack ->
@@ -329,11 +331,13 @@ class DeviceAudioPlayerQueue(
         val streamingTracks = queue.filterIsInstance<QueueEntry.StreamingTrack>()
         if (streamingTracks.isEmpty()) return
 
+        val existingTrackIds = streamingTracks.map { it.track.id }.toSet()
+        val lastTrack = streamingTracks.last().track
+
         val seedTracks = if (streamingTracks.size <= 5) {
             streamingTracks
         } else {
-            val shuffled = streamingTracks.shuffled(Random)
-            shuffled.take(5)
+            streamingTracks.shuffled(Random).take(5)
         }
 
         val seedTrackIds = seedTracks.map { it.track.id }
@@ -349,28 +353,45 @@ class DeviceAudioPlayerQueue(
         }
 
         try {
-            val recommendations = metadataService.use {
-                metadataTrackAPI.recommendationsBasedOnTracks(seedTrackIds, limit = 20)
+            var recommendations = runCatching {
+                metadataService.use {
+                    metadataTrackAPI.recommendationsBasedOnTracks(seedTrackIds, limit = 20)
+                }
+            }.getOrDefault(emptyList())
+
+            if (recommendations.isEmpty()) {
+                val primaryArtist = lastTrack.artists.firstOrNull()?.name?.trim().orEmpty()
+                val fallbackQuery = if (primaryArtist.isNotBlank()) primaryArtist else lastTrack.title
+                logger.i { "Endless playback: recommendations empty, falling back to search for '$fallbackQuery'" }
+
+                recommendations = runCatching {
+                    metadataService.use {
+                        metadataSearchAPI.searchTracks(fallbackQuery).items.map { it.data }
+                    }
+                }.getOrDefault(emptyList())
             }
 
             if (recommendations.isEmpty()) {
-                logger.w { "Endless playback: no recommendations returned" }
-                isFetchingRecommendations = false
+                logger.w { "Endless playback: no recommendations or fallback tracks found" }
                 return
             }
 
             val blacklistedTrackIds = blacklistRepository.blacklistedTracks.first().map { it.id }.toSet()
             val blacklistedArtistIds = blacklistRepository.blacklistedArtists.first().map { it.id }.toSet()
 
-            val filteredRecommendations = recommendations.filter { track ->
-                val trackBlacklisted = track.id in blacklistedTrackIds
-                val artistBlacklisted = track.artists.any { it.id in blacklistedArtistIds }
-                !trackBlacklisted && !artistBlacklisted
-            }
+            val filteredRecommendations = recommendations
+                .filter { track ->
+                    val alreadyInQueue = track.id in existingTrackIds
+                    val trackBlacklisted = track.id in blacklistedTrackIds
+                    val artistBlacklisted = track.artists.any { it.id in blacklistedArtistIds }
+                    !alreadyInQueue && !trackBlacklisted && !artistBlacklisted
+                }
+                .distinctBy { it.id }
+                .shuffled(Random)
+                .take(10)
 
             if (filteredRecommendations.isEmpty()) {
-                logger.w { "Endless playback: all recommendations were blacklisted" }
-                isFetchingRecommendations = false
+                logger.w { "Endless playback: all candidate tracks were duplicates or blacklisted" }
                 return
             }
 
@@ -378,7 +399,7 @@ class DeviceAudioPlayerQueue(
                 QueueEntry.StreamingTrack(track = track, url = "")
             }
 
-            logger.i { "Endless playback: adding ${newEntries.size} recommended tracks to queue" }
+            logger.i { "Endless playback: adding ${newEntries.size} tracks to queue" }
             addAllToQueue(newEntries)
         } catch (e: Exception) {
             logger.e(e) { "Endless playback: failed to fetch recommendations" }
@@ -418,19 +439,13 @@ class DeviceAudioPlayerQueue(
         logger.i { "Persisted state restored successfully" }
     }
 
-    /**
-     * Converts each entry once. Looking every item's entry up again by converting the whole list
-     * per item was quadratic: ~900k suspending conversions to start a 1353-track playlist.
-     */
     private suspend fun resolveMediaItems(entries: List<QueueEntry>): List<Pair<MediaItem, QueueEntry>> =
         entries.mapNotNull { entry -> entry.toMediaItem()?.let { it to entry } }
 
-    /** First entry wins for a repeated url, as before. */
     private fun entriesByUrl(resolved: List<Pair<MediaItem, QueueEntry>>): Map<String, QueueEntry> = buildMap {
         resolved.forEach { (item, entry) -> if (item.url !in this) put(item.url, entry) }
     }
 
-    /** Local covers aren't persisted with the queue; look them up in the local media index. */
     private suspend fun withLocalCovers(entries: List<QueueEntry>): List<QueueEntry> {
         if (entries.none { it is QueueEntry.LocalTrack }) return entries
         val covers = runCatching {
@@ -450,10 +465,6 @@ class DeviceAudioPlayerQueue(
         }
     }
 
-    /**
-     * Runs from fire-and-forget collectors on a scope without an exception handler, where a
-     * failed write (disk full, I/O error) would otherwise crash the app. Losing one save is fine.
-     */
     private suspend fun persistQueueStateIfReady() {
         try {
             persistQueueState()
@@ -490,7 +501,8 @@ class DeviceAudioPlayerQueue(
                 entries = queueEntries,
                 currentIndex = normalizedCurrentIndex,
                 currentCollectionEntry = currentCollectionEntryState.value,
-                collectionHistory = collectionHistoryState.value)
+                collectionHistory = collectionHistoryState.value
+            )
         )
     }
 
@@ -524,7 +536,8 @@ class DeviceAudioPlayerQueue(
                     duration = track.durationMs.milliseconds,
                     coverURL = artworkUrl.orEmpty(),
                     url = resolvedUrl,
-                    protocol = protocol)
+                    protocol = protocol
+                )
             }
 
             is QueueEntry.LocalTrack -> {
@@ -536,7 +549,8 @@ class DeviceAudioPlayerQueue(
                     duration = duration.milliseconds,
                     coverURL = "",
                     url = url,
-                    coverBytes = coverBytes?.takeIf { it.isNotEmpty() })
+                    coverBytes = coverBytes?.takeIf { it.isNotEmpty() }
+                )
             }
         }
     }
@@ -548,7 +562,8 @@ class DeviceAudioPlayerQueue(
             duration = duration.inWholeMilliseconds,
             album = album.ifBlank { null },
             coverBytes = null,
-            url = url)
+            url = url
+        )
     }
 
     private suspend fun buildStreamingUrl(trackId: String, protocol: StreamProtocol): String {

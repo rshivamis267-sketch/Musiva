@@ -17,7 +17,9 @@
 
 package org.spotube.spotube.modules.settings.sections
 
-
+import org.spotube.spotube.core.audioplayer.LuxuryMasteringMode
+import org.spotube.spotube.core.audioplayer.MusivaSpatialSettings
+import org.spotube.spotube.core.audioplayer.SpatialAudioMode
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_MAX_SECONDS
 import org.spotube.spotube.modules.settings.components.StepSliderSettingCard
 import org.spotube.spotube.core.audioplayer.crossfade.CROSSFADE_SECONDS_OPTIONS
@@ -28,7 +30,6 @@ import spotube.composeapp.generated.resources.settings_crossfade_subtitle
 import spotube.composeapp.generated.resources.settings_crossfade_title
 import org.spotube.spotube.core.ui.theming.AppIcon
 import androidx.compose.foundation.lazy.LazyListScope
-
 import org.spotube.spotube.core.ui.theming.AppTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,11 +69,13 @@ internal fun LazyListScope.playbackSection(
     navigatorCommands: NavigationCommands,
     requestLocalNetworkPermission: () -> Unit,
     includeBlacklist: Boolean = true,
-    includeHeader: Boolean = true) {
+    includeHeader: Boolean = true
+) {
     val streamingFormats = availableAudioFormats(settings.streamingMusicFormat, streamingFormatPresets)
     val streamingQualities = availableAudioQualities(
         format = settings.streamingMusicFormat,
-        current = settings.streamingMusicQuality)
+        current = settings.streamingMusicQuality
+    )
 
     val cards: List<@Composable () -> Unit> = buildList {
         add {
@@ -92,7 +95,8 @@ internal fun LazyListScope.playbackSection(
                     settingsViewModel.updateSettings {
                         copy(
                             streamingMusicFormat = format,
-                            streamingMusicQuality = format.resolveQuality(streamingMusicQuality))
+                            streamingMusicQuality = format.resolveQuality(streamingMusicQuality)
+                        )
                     }
                 }
             )
@@ -125,7 +129,8 @@ internal fun LazyListScope.playbackSection(
                 subtitle = if (settings.equalizer.enabled) {
                     stringResource(
                         Res.string.settings_equalizer_subtitle_on,
-                        equalizerSelectionLabel(settings.equalizer))
+                        equalizerSelectionLabel(settings.equalizer)
+                    )
                 } else {
                     stringResource(Res.string.settings_equalizer_subtitle_off)
                 },
@@ -134,12 +139,42 @@ internal fun LazyListScope.playbackSection(
                     AppIcon(
                         imageVector = FeatherIcons.ChevronRight,
                         contentDescription = null,
-                        tint = AppTheme.colors.onSurfaceVariant)
+                        tint = AppTheme.colors.onSurfaceVariant
+                    )
                 },
-                onClick = settingsViewModel::showEqualizer)
+                onClick = settingsViewModel::showEqualizer
+            )
             if (isEqualizerOpen) {
                 EqualizerSheet(onDismiss = settingsViewModel::dismissEqualizer)
             }
+        }
+        add {
+            val masteringMode by MusivaSpatialSettings.masteringMode.collectAsStateWithLifecycle()
+            SelectionSettingCard(
+                title = "Luxury Sound Mastering",
+                subtitle = "Current: ${masteringMode.label}",
+                icon = { SettingsItemIcon(FeatherIcons.Zap, "Luxury Sound Mastering") },
+                selectedOption = masteringMode,
+                options = LuxuryMasteringMode.entries,
+                optionLabel = { it.label },
+                onOptionSelected = { mode ->
+                    MusivaSpatialSettings.setMasteringMode(mode)
+                }
+            )
+        }
+        add {
+            val spatialMode by MusivaSpatialSettings.mode.collectAsStateWithLifecycle()
+            SelectionSettingCard(
+                title = "3D Spatial Audio",
+                subtitle = "Current: ${spatialMode.label}",
+                icon = { SettingsItemIcon(Iconsax.IconsaxSound, "3D Spatial Audio") },
+                selectedOption = spatialMode,
+                options = SpatialAudioMode.entries,
+                optionLabel = { it.label },
+                onOptionSelected = { mode ->
+                    MusivaSpatialSettings.setMode(mode)
+                }
+            )
         }
         add {
             val crossfadeTitle = stringResource(Res.string.settings_crossfade_title)
@@ -180,7 +215,8 @@ internal fun LazyListScope.playbackSection(
                 title = title,
                 subtitle = stringResource(
                     Res.string.settings_loudness_normalization_subtitle,
-                    settings.loudnessNormalization.label()),
+                    settings.loudnessNormalization.label()
+                ),
                 icon = { SettingsItemIcon(FeatherIcons.Activity, title) },
                 selectedOption = settings.loudnessNormalization,
                 options = LoudnessNormalization.entries,
@@ -249,17 +285,20 @@ internal fun LazyListScope.playbackSection(
                     icon = {
                         SettingsItemIcon(
                             Iconsax.IconsaxForbidden,
-                            stringResource(Res.string.settings_blacklist_title))
+                            stringResource(Res.string.settings_blacklist_title)
+                        )
                     },
                     trailingContent = {
                         AppIcon(
                             imageVector = FeatherIcons.ChevronRight,
                             contentDescription = stringResource(Res.string.settings_blacklist_title),
-                            tint = AppTheme.colors.onSurfaceVariant)
+                            tint = AppTheme.colors.onSurfaceVariant
+                        )
                     },
                     onClick = {
                         navigatorCommands.navigateTo(Routes.Blacklist)
-                    })
+                    }
+                )
             }
         }
     }
@@ -277,4 +316,5 @@ private fun LoudnessNormalization.label(): String = stringResource(
         LoudnessNormalization.QUIET -> Res.string.settings_loudness_normalization_quiet
         LoudnessNormalization.NORMAL -> Res.string.settings_loudness_normalization_normal
         LoudnessNormalization.LOUD -> Res.string.settings_loudness_normalization_loud
-    })
+    }
+)
