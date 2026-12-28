@@ -4,6 +4,8 @@ import app.cash.zipline.ZiplineService
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioAPI
 import org.spotube.plugin_interfaces.plugin_apis.core.CoreAPI
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAPI
+import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchAPI
+import org.spotube.spotube.core.zipline.plugin_apis.applemusic.RealAppleMusicSearchAPI
 import org.spotube.spotube.core.zipline.plugin_apis.common.RealCoreAPI
 import org.spotube.spotube.core.zipline.plugin_apis.lrclib.RealLRCLibLyricsAPI
 import org.spotube.spotube.core.zipline.plugin_apis.newpipe_yt.RealNewPipeAudioAPI
@@ -53,6 +55,7 @@ class BuiltInPluginService(
 
             APPLE_MUSIC_BUILT_IN_PLUGIN -> {
                 servicesRegistry[CoreAPI::class] = RealCoreAPI()
+                servicesRegistry[MetadataSearchAPI::class] = RealAppleMusicSearchAPI()
             }
         }
         runLogInFlowObservers()
