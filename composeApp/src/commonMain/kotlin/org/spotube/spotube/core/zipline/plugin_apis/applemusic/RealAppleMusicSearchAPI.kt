@@ -3,16 +3,16 @@ package org.spotube.spotube.core.zipline.plugin_apis.applemusic
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbum
+import org.spotube.plugin_interfaces.plugin_apis.metadata.album.MetadataAlbumType
 import org.spotube.plugin_interfaces.plugin_apis.metadata.artist.MetadataArtist
-import org.spotube.plugin_interfaces.plugin_apis.metadata.common.MetadataImage
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
 import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchAPI
 import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchResult
@@ -32,7 +32,7 @@ class RealAppleMusicSearchAPI(
         MetadataSupportedSearchType.PLAYLIST
     )
 
-    private fun parseImages(attributes: JsonObject?): List<MetadataImage> {
+    private fun parseThumbnails(attributes: JsonObject?): List<Thumbnail> {
         val artwork = attributes?.get("artwork")?.jsonObject ?: return emptyList()
         val template = artwork["url"]?.jsonPrimitive?.contentOrNull ?: return emptyList()
         val sizes = listOf(640, 300, 64)
@@ -42,7 +42,7 @@ class RealAppleMusicSearchAPI(
                 .replace("{h}", size.toString())
                 .replace("{f}", "jpg")
                 .replace("{c}", "bb")
-            MetadataImage(url = url, width = size, height = size)
+            Thumbnail(url = url, width = size, height = size)
         }
     }
 
@@ -53,34 +53,45 @@ class RealAppleMusicSearchAPI(
         val artistName = attr["artistName"]?.jsonPrimitive?.contentOrNull ?: "Unknown Artist"
         val albumName = attr["albumName"]?.jsonPrimitive?.contentOrNull ?: ""
         val durationMs = attr["durationInMillis"]?.jsonPrimitive?.longOrNull ?: 0L
-        val isrc = attr["isrc"]?.jsonPrimitive?.contentOrNull ?: ""
+        val isrcCode = attr["isrc"]?.jsonPrimitive?.contentOrNull
         val url = attr["url"]?.jsonPrimitive?.contentOrNull ?: "https://music.apple.com/song/$id"
         val explicit = attr["contentRating"]?.jsonPrimitive?.contentOrNull == "explicit"
-        val images = parseImages(attr)
+        val releaseDate = attr["releaseDate"]?.jsonPrimitive?.contentOrNull
+        val thumbnails = parseThumbnails(attr)
 
         val artist = MetadataArtist.Basic(
             id = id,
             name = artistName,
-            externalUri = url,
-            images = emptyList()
+            thumbnails = emptyList(),
+            externalUri = url
         )
-        val album = MetadataAlbum.Basic(
+
+        val album = MetadataAlbum.Detailed(
+            releaseDate = releaseDate,
+            genres = emptyList(),
+            trackCount = 0,
             id = id,
             title = albumName,
-            externalUri = url,
-            images = images,
-            artists = listOf(artist)
+            description = null,
+            thumbnails = thumbnails,
+            albumType = MetadataAlbumType.Album,
+            artists = listOf(artist),
+            externalUri = url
         )
 
         return MetadataTrack(
             id = id,
             title = title,
-            externalUri = url,
-            explicit = explicit,
             durationMs = durationMs,
-            isrc = isrc,
+            trackNumber = null,
+            discNumber = null,
             artists = listOf(artist),
-            album = album
+            album = album,
+            thumbnails = thumbnails,
+            explicit = explicit,
+            popularity = null,
+            isrcCode = isrcCode,
+            externalUri = url
         )
     }
 
@@ -92,8 +103,8 @@ class RealAppleMusicSearchAPI(
         return MetadataArtist.Basic(
             id = id,
             name = name,
-            externalUri = url,
-            images = parseImages(attr)
+            thumbnails = parseThumbnails(attr),
+            externalUri = url
         )
     }
 
@@ -106,46 +117,58 @@ class RealAppleMusicSearchAPI(
         val artist = MetadataArtist.Basic(
             id = id,
             name = artistName,
-            externalUri = url,
-            images = emptyList()
+            thumbnails = emptyList(),
+            externalUri = url
         )
         return MetadataAlbum.Basic(
             id = id,
             title = title,
-            externalUri = url,
-            images = parseImages(attr),
-            artists = listOf(artist)
+            description = null,
+            thumbnails = parseThumbnails(attr),
+            albumType = MetadataAlbumType.Album,
+            artists = listOf(artist),
+            externalUri = url
         )
     }
 
     private fun parsePlaylist(item: JsonObject): MetadataPlaylist? {
         val id = item["id"]?.jsonPrimitive?.contentOrNull ?: return null
         val attr = item["attributes"]?.jsonObject ?: return null
-        val name = attr["name"]?.jsonPrimitive?.contentOrNull ?: return null
+        val title = attr["name"]?.jsonPrimitive?.contentOrNull ?: return null
         val url = attr["url"]?.jsonPrimitive?.contentOrNull ?: "https://music.apple.com/playlist/$id"
         val descObj = attr["description"]?.jsonObject
         val description = descObj?.get("standard")?.jsonPrimitive?.contentOrNull
             ?: descObj?.get("short")?.jsonPrimitive?.contentOrNull
-            ?: ""
         val curatorName = attr["curatorName"]?.jsonPrimitive?.contentOrNull ?: "Apple Music"
         val owner = MetadataUser(
             id = "apple_music",
-            name = curatorName,
-            externalUri = "https://music.apple.com",
-            images = emptyList()
+            username = "apple_music",
+            displayName = curatorName,
+            thumbnails = emptyList(),
+            externalUri = "https://music.apple.com"
         )
         return MetadataPlaylist(
             id = id,
-            name = name,
+            title = title,
             description = description,
+            thumbnails = parseThumbnails(attr),
+            trackCount = 0,
             externalUri = url,
-            images = parseImages(attr),
             owner = owner
         )
     }
 
     private fun extractSectionData(results: JsonObject?, key: String): JsonArray {
         return results?.get(key)?.jsonObject?.get("data")?.jsonArray ?: JsonArray(emptyList())
+    }
+
+    private fun resolveOffsetAndLimit(pagination: PaginationStrategy?): Pair<Int, Int> {
+        return when (pagination) {
+            is PaginationStrategy.Offset -> pagination.offset to pagination.limit
+            is PaginationStrategy.Page -> ((pagination.page - 1).coerceAtLeast(0) * pagination.pageSize) to pagination.pageSize
+            is PaginationStrategy.Cursor -> 0 to pagination.limit
+            else -> 0 to 20
+        }
     }
 
     override suspend fun search(query: String): List<MetadataSearchResult> {
@@ -172,8 +195,7 @@ class RealAppleMusicSearchAPI(
         query: String,
         pagination: PaginationStrategy?
     ): PaginationResult<MetadataSearchResult.Track> {
-        val limit = pagination?.limit ?: 20
-        val offset = pagination?.offset ?: 0
+        val (offset, limit) = resolveOffsetAndLimit(pagination)
         val results = client.search(query, types = "songs", limit = limit, offset = offset)?.jsonObject
         val items = extractSectionData(results, "songs").mapNotNull { el ->
             parseTrack(el.jsonObject)?.let { MetadataSearchResult.Track(it) }
@@ -181,10 +203,8 @@ class RealAppleMusicSearchAPI(
         val hasMore = results?.get("songs")?.jsonObject?.get("next") != null
         return PaginationResult(
             items = items,
-            hasMore = hasMore,
-            limit = limit,
-            nextOffset = if (hasMore) offset + limit else null,
-            total = offset + items.size + (if (hasMore) limit else 0)
+            totalCount = offset + items.size + (if (hasMore) limit else 0),
+            nextPagination = if (hasMore) PaginationStrategy.Offset(offset + limit, limit) else null
         )
     }
 
@@ -192,8 +212,7 @@ class RealAppleMusicSearchAPI(
         query: String,
         pagination: PaginationStrategy?
     ): PaginationResult<MetadataSearchResult.Artist> {
-        val limit = pagination?.limit ?: 20
-        val offset = pagination?.offset ?: 0
+        val (offset, limit) = resolveOffsetAndLimit(pagination)
         val results = client.search(query, types = "artists", limit = limit, offset = offset)?.jsonObject
         val items = extractSectionData(results, "artists").mapNotNull { el ->
             parseArtist(el.jsonObject)?.let { MetadataSearchResult.Artist(it) }
@@ -201,10 +220,8 @@ class RealAppleMusicSearchAPI(
         val hasMore = results?.get("artists")?.jsonObject?.get("next") != null
         return PaginationResult(
             items = items,
-            hasMore = hasMore,
-            limit = limit,
-            nextOffset = if (hasMore) offset + limit else null,
-            total = offset + items.size + (if (hasMore) limit else 0)
+            totalCount = offset + items.size + (if (hasMore) limit else 0),
+            nextPagination = if (hasMore) PaginationStrategy.Offset(offset + limit, limit) else null
         )
     }
 
@@ -212,8 +229,7 @@ class RealAppleMusicSearchAPI(
         query: String,
         pagination: PaginationStrategy?
     ): PaginationResult<MetadataSearchResult.Album> {
-        val limit = pagination?.limit ?: 20
-        val offset = pagination?.offset ?: 0
+        val (offset, limit) = resolveOffsetAndLimit(pagination)
         val results = client.search(query, types = "albums", limit = limit, offset = offset)?.jsonObject
         val items = extractSectionData(results, "albums").mapNotNull { el ->
             parseAlbum(el.jsonObject)?.let { MetadataSearchResult.Album(it) }
@@ -221,10 +237,8 @@ class RealAppleMusicSearchAPI(
         val hasMore = results?.get("albums")?.jsonObject?.get("next") != null
         return PaginationResult(
             items = items,
-            hasMore = hasMore,
-            limit = limit,
-            nextOffset = if (hasMore) offset + limit else null,
-            total = offset + items.size + (if (hasMore) limit else 0)
+            totalCount = offset + items.size + (if (hasMore) limit else 0),
+            nextPagination = if (hasMore) PaginationStrategy.Offset(offset + limit, limit) else null
         )
     }
 
@@ -232,6 +246,27 @@ class RealAppleMusicSearchAPI(
         query: String,
         pagination: PaginationStrategy?
     ): PaginationResult<MetadataSearchResult.Playlist> {
-        val limit = pagination?.limit ?: 20
-        val offset = pagination?.offset ?: 0
-        val results = client.search(query, types = "playlists", limit = limit, offset
+        val (offset, limit) = resolveOffsetAndLimit(pagination)
+        val results = client.search(query, types = "playlists", limit = limit, offset = offset)?.jsonObject
+        val items = extractSectionData(results, "playlists").mapNotNull { el ->
+            parsePlaylist(el.jsonObject)?.let { MetadataSearchResult.Playlist(it) }
+        }
+        val hasMore = results?.get("playlists")?.jsonObject?.get("next") != null
+        return PaginationResult(
+            items = items,
+            totalCount = offset + items.size + (if (hasMore) limit else 0),
+            nextPagination = if (hasMore) PaginationStrategy.Offset(offset + limit, limit) else null
+        )
+    }
+
+    override suspend fun searchUsers(
+        query: String,
+        pagination: PaginationStrategy?
+    ): PaginationResult<MetadataSearchResult.User> {
+        return PaginationResult(
+            items = emptyList(),
+            totalCount = 0,
+            nextPagination = null
+        )
+    }
+}
