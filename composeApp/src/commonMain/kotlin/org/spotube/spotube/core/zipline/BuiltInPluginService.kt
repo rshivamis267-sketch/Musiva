@@ -4,7 +4,10 @@ import app.cash.zipline.ZiplineService
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioAPI
 import org.spotube.plugin_interfaces.plugin_apis.core.CoreAPI
 import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsAPI
+import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseAPI
 import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchAPI
+import org.spotube.spotube.core.zipline.plugin_apis.applemusic.AppleMusicClient
+import org.spotube.spotube.core.zipline.plugin_apis.applemusic.RealAppleMusicBrowseAPI
 import org.spotube.spotube.core.zipline.plugin_apis.applemusic.RealAppleMusicSearchAPI
 import org.spotube.spotube.core.zipline.plugin_apis.common.RealCoreAPI
 import org.spotube.spotube.core.zipline.plugin_apis.lrclib.RealLRCLibLyricsAPI
@@ -54,8 +57,10 @@ class BuiltInPluginService(
             }
 
             APPLE_MUSIC_BUILT_IN_PLUGIN -> {
+                val appleMusicClient = AppleMusicClient()
                 servicesRegistry[CoreAPI::class] = RealCoreAPI()
-                servicesRegistry[MetadataSearchAPI::class] = RealAppleMusicSearchAPI()
+                servicesRegistry[MetadataSearchAPI::class] = RealAppleMusicSearchAPI(appleMusicClient)
+                servicesRegistry[MetadataBrowseAPI::class] = RealAppleMusicBrowseAPI(appleMusicClient)
             }
         }
         runLogInFlowObservers()
