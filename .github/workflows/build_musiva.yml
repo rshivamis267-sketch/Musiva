@@ -14,16 +14,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Bundle Built-in Plugins
-     run: |
-       mkdir -p composeApp/src/commonMain/composeResources/files
-       if [ -f "jiosaavn.smplug" ]; then
-         cp -f jiosaavn.smplug composeApp/src/commonMain/composeResources/files/jiosaavn.smplug
-         echo "Bundled jiosaavn.smplug successfully!"
-       fi
-       if [ -f "applemusic.smplug" ]; then
-         cp -f applemusic.smplug composeApp/src/commonMain/composeResources/files/applemusic.smplug
-         echo "Bundled applemusic.smplug successfully!"
-       fi
+        run: |
+          mkdir -p composeApp/src/commonMain/composeResources/files
+          if [ -f "jiosaavn.smplug" ]; then
+            cp -f jiosaavn.smplug composeApp/src/commonMain/composeResources/files/jiosaavn.smplug
+            echo "Bundled jiosaavn.smplug successfully!"
+          fi
+          if [ -f "applemusic.smplug" ]; then
+            cp -f applemusic.smplug composeApp/src/commonMain/composeResources/files/applemusic.smplug
+            echo "Bundled applemusic.smplug successfully!"
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
