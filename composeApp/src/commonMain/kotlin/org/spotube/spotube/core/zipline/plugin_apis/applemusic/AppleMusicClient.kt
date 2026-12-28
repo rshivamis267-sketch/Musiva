@@ -94,7 +94,24 @@ class AppleMusicClient : KoinComponent {
 
             HttpJson.parseToJsonElement(responseText).jsonObject["results"]
         } catch (e: Exception) {
+            null 
+            suspend fun charts(
+        types: String = "songs,albums,playlists",
+        limit: Int = 20
+    ): JsonElement? = withContext(Dispatchers.IO) {
+        val token = getDeveloperToken() ?: return@withContext null
+        try {
+            val responseText = httpClient.get("https://amp-api.music.apple.com/v1/catalog/$storefront/charts") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                header(HttpHeaders.Origin, "https://music.apple.com")
+                parameter("types", types)
+                parameter("limit", limit)
+            }.bodyAsText()
+
+            HttpJson.parseToJsonElement(responseText).jsonObject["results"]
+        } catch (e: Exception) {
             null
         }
     }
-}
+    
+
