@@ -94,8 +94,11 @@ class AppleMusicClient : KoinComponent {
 
             HttpJson.parseToJsonElement(responseText).jsonObject["results"]
         } catch (e: Exception) {
-            null 
-            suspend fun charts(
+            null
+        }
+    }
+
+    suspend fun charts(
         types: String = "songs,albums,playlists",
         limit: Int = 20
     ): JsonElement? = withContext(Dispatchers.IO) {
@@ -113,5 +116,4 @@ class AppleMusicClient : KoinComponent {
             null
         }
     }
-    
-
+}
